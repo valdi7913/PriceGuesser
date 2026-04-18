@@ -2,19 +2,14 @@ package pages
 
 import "PriceGuesser/templates/components"
 
-templ Index(name string) {
+templ Index() {
 	@components.Layout("Kronan Price Guesser") {
-		@Hello(name)
-	}
-}
-
-templ Hello(name string) {
-	<div class="hello">
-		<h1>Hello, test{ name }!</h1>
+		<h1>Kronan Price Guesser!</h1>
 		<form>
 			<label for="name">Name:</label>
-			<input type="text" id="name" name="name" placeholder={ name }/>
+			<input type="text" id="name" name="name" placeholder="Enter your name"/>
 			<button type="submit">Submit</button>
 		</form>
-	</div>
+		@components.Link("/play", "play-bnt", "Play")
+	}
 }
