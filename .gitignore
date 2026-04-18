@@ -1,0 +1,20 @@
+# Air
+tmp/
+build-errors.log
+.air.toml          # optional, some teams commit this
+
+# Templ generated files
+*_templ.go
+
+# Go
+*.exe
+*.out
+vendor/
+
+# Env
+.env
+*.env
+
+# OS
+.DS_Store
+Thumbs.db
