@@ -20,6 +20,7 @@ templ GamePanel(panel vm.PlayPanelView) {
 			if panel.Current.ImageURL != "" {
 				<img class="product-image" src={ panel.Current.ImageURL } alt={ panel.Current.Name }/>
 			}
+			<div class="product-data-container">
 			<h3>{ panel.Current.Name }</h3>
 			<p><strong>{ panel.Copy.GameProductLabel } { strconv.Itoa(panel.Current.Order) }</strong></p>
 			if panel.Current.CategoryPath != "" {
@@ -37,6 +38,7 @@ templ GamePanel(panel vm.PlayPanelView) {
 			if panel.Current.ChargedByWeight && panel.Current.BaseComparisonUnit != "" {
 				<p>{ panel.Copy.GameSoldByWeightLabel } { panel.Current.BaseComparisonUnit }</p>
 			}
+			</div>
 		</article>
 		<form class="guess-form" method="post" action={ vm.LocalePath(panel.Locale, "/play/submit") } hx-boost="false">
 			<input type="hidden" name="product_id" value={ strconv.FormatUint(uint64(panel.Current.ID), 10) }/>
@@ -94,6 +96,7 @@ func mustAtoi(value string) int {
 templ ResultsPanel(panel vm.ResultsPanelView) {
 	<section class="results-panel">
 		<h2>{ panel.Copy.ResultsHeading }</h2>
+		<p><strong>{ panel.Copy.ResultsScore }:</strong> { vm.FormatNumber(panel.Score) }</p>
 		<p><strong>{ panel.Copy.ResultsTotalDifference }:</strong> { vm.FormatISK(panel.TotalDifference) }</p>
 		<p><strong>{ panel.Copy.ResultsExactMatches }:</strong> { strconv.Itoa(panel.ExactMatches) }</p>
 		<p><strong>{ panel.Copy.ResultsYourRank }:</strong> { strconv.Itoa(panel.Rank) } { panel.Copy.ResultsOf } { strconv.Itoa(panel.TotalPlayers) }</p>
@@ -106,28 +109,19 @@ templ ResultsPanel(panel vm.ResultsPanelView) {
 						if card.ImageURL != "" {
 							<img class="product-image" src={ card.ImageURL } alt={ card.Name }/>
 						}
-						<h3>{ card.Name }</h3>
-						<p><strong>{ panel.Copy.ResultsYourGuess }:</strong> { vm.FormatISK(mustAtoi(card.GuessValue)) }</p>
-						<p><strong>{ panel.Copy.ResultsActualPrice }:</strong> { vm.FormatISK(card.ActualPrice) }</p>
-						<p class={ resultClass(card.IsExact) }>{ vm.FormatDiffFor(panel.Locale, card.Difference) }</p>
+						<div class="product-data-container">
+							<h3>{ card.Name }</h3>
+							<p><strong>{ panel.Copy.ResultsYourGuess }:</strong> { vm.FormatISK(mustAtoi(card.GuessValue)) }</p>
+							<p><strong>{ panel.Copy.ResultsActualPrice }:</strong> { vm.FormatISK(card.ActualPrice) }</p>
+							<p class={ resultClass(card.IsExact) }>{ vm.FormatDiffFor(panel.Locale, card.Difference) }</p>
+						</div>
 					</article>
 				</li>
 			}
 		</ol>
 
 		<h3>{ panel.Copy.ResultsLeaderboard }</h3>
-		<ol class="leaderboard-list">
-			for _, row := range panel.Leaderboard {
-				<li class={ leaderboardClass(row.IsCurrent) }>
-					<strong>#{ strconv.Itoa(row.Rank) }</strong>
-					<span>{ vm.FormatISK(row.TotalDifference) }</span>
-					<span>{ strconv.Itoa(row.ExactMatches) } { panel.Copy.ResultsExactSuffix }</span>
-					if row.IsCurrent {
-						<span>({ panel.Copy.ResultsYouMarker })</span>
-					}
-				</li>
-			}
-		</ol>
+		@LeaderboardTable(panel.BaseView, panel.Leaderboard)
 	</section>
 }
 
@@ -136,4 +130,39 @@ func leaderboardClass(isCurrent bool) string {
 		return "leaderboard-row leaderboard-current"
 	}
 	return "leaderboard-row"
+}
+
+templ LeaderboardTable(base vm.BaseView, rows []vm.LeaderboardRowView) {
+	if len(rows) == 0 {
+		<p>{ base.Copy.LeaderboardNoEntries }</p>
+	} else {
+		<div class="table-wrap">
+			<table class="leaderboard-table">
+				<thead>
+					<tr>
+						<th scope="col">{ base.Copy.LeaderboardRank }</th>
+						<th scope="col">{ base.Copy.LeaderboardScore }</th>
+						<th scope="col">{ base.Copy.LeaderboardTotalDifference }</th>
+						<th scope="col">{ base.Copy.LeaderboardExactMatches }</th>
+						<th scope="col">{ base.Copy.LeaderboardStatus }</th>
+					</tr>
+				</thead>
+				<tbody>
+					for _, row := range rows {
+						<tr class={ leaderboardClass(row.IsCurrent) }>
+							<td>#{ strconv.Itoa(row.Rank) }</td>
+							<td>{ vm.FormatNumber(row.Score) }</td>
+							<td>{ vm.FormatISK(row.TotalDifference) }</td>
+							<td>{ strconv.Itoa(row.ExactMatches) }</td>
+							<td>
+								if row.IsCurrent {
+									<span class="leaderboard-status">{ base.Copy.LeaderboardYou }</span>
+								}
+							</td>
+						</tr>
+					}
+				</tbody>
+			</table>
+		</div>
+	}
 }

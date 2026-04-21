@@ -6,10 +6,15 @@ templ Navbar(base vm.BaseView) {
 	<nav class="navbar">
 		@Container() {
 			<div class="nav-inner">
-				<a class="site-title" href={ vm.LocalePath(base.Locale, "/") }>{ base.Copy.SiteTitle }</a>
+				<div class="nav-title">
+					<a class="site-title" href={ vm.LocalePath(base.Locale, "/") }>{ base.Copy.SiteTitle }</a>
+					<img class="site-logo" src="/assets/icons/cart.svg" alt={ base.Copy.SiteTitle }/>
+				</div>
+
 				<p class="nav-links">
 					<a href={ vm.LocalePath(base.Locale, "/") }>{ base.Copy.NavHome }</a>
 					<a href={ vm.LocalePath(base.Locale, "/play") }>{ base.Copy.NavPlay }</a>
+					<a href={ vm.LocalePath(base.Locale, "/leaderboard") }>{ base.Copy.NavLeaderboard }</a>
 					<a href={ vm.LocalePath(base.Locale, "/admin") }>{ base.Copy.NavAdmin }</a>
 					<a href={ vm.LocalePath(base.Locale, "/about") }>{ base.Copy.NavAbout }</a>
 					<a class="locale-switch" href={ vm.AlternateLocalePath(base) } lang={ vm.AlternateLocaleLabel(base) }>{ vm.AlternateLocaleLabel(base) }</a>

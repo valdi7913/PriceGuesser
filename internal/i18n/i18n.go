@@ -16,10 +16,11 @@ const (
 type Copy struct {
 	SiteTitle string
 
-	NavHome  string
-	NavPlay  string
-	NavAdmin string
-	NavAbout string
+	NavHome        string
+	NavPlay        string
+	NavLeaderboard string
+	NavAdmin       string
+	NavAbout       string
 
 	HomeTitle           string
 	HomeIntro           string
@@ -32,7 +33,7 @@ type Copy struct {
 	HomeCreateGameLink  string
 	HomeOpenAdminLink   string
 
-	PlayNoGame      string
+	PlayNoGame string
 
 	EmptyGameTitle     string
 	EmptyGameMissing   string
@@ -55,6 +56,7 @@ type Copy struct {
 	ResultsTitlePrefix     string
 	ResultsIntro           string
 	ResultsHeading         string
+	ResultsScore           string
 	ResultsTotalDifference string
 	ResultsExactMatches    string
 	ResultsYourRank        string
@@ -67,6 +69,16 @@ type Copy struct {
 	ResultsYouMarker       string
 	ResultsSpotOn          string
 	ResultsOffSuffix       string
+
+	LeaderboardTitle           string
+	LeaderboardIntro           string
+	LeaderboardNoEntries       string
+	LeaderboardRank            string
+	LeaderboardScore           string
+	LeaderboardTotalDifference string
+	LeaderboardExactMatches    string
+	LeaderboardStatus          string
+	LeaderboardYou             string
 
 	AboutTitle        string
 	AboutIntro        string

@@ -48,6 +48,7 @@ type GameAttempt struct {
 	BrowserSessionID string `gorm:"index:idx_attempt_session_game,unique"`
 	DailyGameID      uint   `gorm:"index:idx_attempt_session_game,unique"`
 	SubmittedAt      *time.Time
+	Score            int64
 	TotalDifference  int
 	ExactMatches     int
 	Guesses          []GameGuess

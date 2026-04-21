@@ -39,12 +39,14 @@ func NewHandlers(gameService *game.Service, sessionCookieName, sessionCookiePath
 func (h *Handlers) Router() http.Handler {
 	r := chi.NewRouter()
 	r.Get("/", h.rootRedirect)
+	r.Get("/favicon.ico", h.favicon)
 	r.Route("/{locale}", func(r chi.Router) {
 		r.Get("/", h.index)
 		r.Get("/about", h.about)
 		r.Get("/play", h.play)
 		r.Post("/play/submit", h.submit)
 		r.Get("/results", h.results)
+		r.Get("/leaderboard", h.leaderboard)
 		r.Get("/admin", h.admin)
 		r.Post("/admin", h.saveAdmin)
 	})
@@ -183,6 +185,28 @@ func (h *Handlers) results(w http.ResponseWriter, r *http.Request) {
 	}
 
 	h.render(w, r, pages.Results(vm.BuildResultsPageView(locale, r.URL.Path, state)))
+}
+
+func (h *Handlers) leaderboard(w http.ResponseWriter, r *http.Request) {
+
+	locale := h.localeFromRequest(r)
+	sessionID, err := h.ensureBrowserSession(w, r)
+	if err != nil {
+		h.renderError(w, r, err)
+		return
+	}
+
+	state, err := h.gameService.Leaderboard(r.Context(), sessionID)
+	if err != nil {
+		h.renderError(w, r, err)
+		return
+	}
+
+	h.render(w, r, pages.Leaderboard(vm.BuildLeaderboardPageView(locale, r.URL.Path, state)))
+}
+
+func (h *Handlers) favicon(w http.ResponseWriter, r *http.Request) {
+	http.Redirect(w, r, "/assets/icons/cart.svg", http.StatusMovedPermanently)
 }
 
 func (h *Handlers) admin(w http.ResponseWriter, r *http.Request) {

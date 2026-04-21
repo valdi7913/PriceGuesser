@@ -46,9 +46,18 @@ type ResultsState struct {
 	Leaderboard  []LeaderboardEntry
 }
 
+type LeaderboardState struct {
+	GameDate     time.Time
+	HasGame      bool
+	Rank         int
+	TotalPlayers int
+	Leaderboard  []LeaderboardEntry
+}
+
 type LeaderboardEntry struct {
 	AttemptID       uint
 	Rank            int
+	Score           int64
 	TotalDifference int
 	ExactMatches    int
 	IsCurrent       bool
@@ -259,6 +268,15 @@ func (s *Service) Results(ctx context.Context, sessionID string) (ResultsState, 
 		return ResultsState{}, ErrResultsNotReady
 	}
 
+	if err := s.repairAttemptScores(ctx, game.ID); err != nil {
+		return ResultsState{}, err
+	}
+
+	attempt, err = s.loadAttempt(s.db.WithContext(ctx), sessionID, game.ID)
+	if err != nil {
+		return ResultsState{}, err
+	}
+
 	guessByID := make(map[uint]models.GameGuess, len(attempt.Guesses))
 	for _, guess := range attempt.Guesses {
 		guessByID[guess.DailyGameProductID] = guess
@@ -279,6 +297,7 @@ func (s *Service) Results(ctx context.Context, sessionID string) (ResultsState, 
 		entries = append(entries, LeaderboardEntry{
 			AttemptID:       leaderboardAttempt.ID,
 			Rank:            index + 1,
+			Score:           leaderboardAttempt.Score,
 			TotalDifference: leaderboardAttempt.TotalDifference,
 			ExactMatches:    leaderboardAttempt.ExactMatches,
 			IsCurrent:       leaderboardAttempt.ID == attempt.ID,
@@ -296,6 +315,72 @@ func (s *Service) Results(ctx context.Context, sessionID string) (ResultsState, 
 	}, nil
 }
 
+func (s *Service) Leaderboard(ctx context.Context, sessionID string) (LeaderboardState, error) {
+	game, err := s.LoadGameForDate(ctx, s.today())
+	if err != nil {
+		return LeaderboardState{}, err
+	}
+	if game == nil || len(game.Products) == 0 {
+		return LeaderboardState{
+			GameDate: s.today(),
+			HasGame:  false,
+		}, nil
+	}
+
+	if err := s.repairAttemptScores(ctx, game.ID); err != nil {
+		return LeaderboardState{}, err
+	}
+
+	attempt, err := s.loadAttempt(s.db.WithContext(ctx), sessionID, game.ID)
+	hasSubmittedAttempt := err == nil && attempt.SubmittedAt != nil
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return LeaderboardState{}, err
+	}
+
+	totalPlayers := 0
+	rank := 0
+	if hasSubmittedAttempt {
+		totalPlayers, rank, err = s.attemptStanding(ctx, attempt)
+		if err != nil {
+			return LeaderboardState{}, err
+		}
+	} else {
+		var total int64
+		if err := s.db.WithContext(ctx).
+			Model(&models.GameAttempt{}).
+			Where("daily_game_id = ? AND submitted_at IS NOT NULL", game.ID).
+			Count(&total).Error; err != nil {
+			return LeaderboardState{}, fmt.Errorf("count leaderboard attempts: %w", err)
+		}
+		totalPlayers = int(total)
+	}
+
+	leaderboardAttempts, err := s.allLeaderboardAttempts(ctx, game.ID)
+	if err != nil {
+		return LeaderboardState{}, err
+	}
+
+	entries := make([]LeaderboardEntry, 0, len(leaderboardAttempts))
+	for index, leaderboardAttempt := range leaderboardAttempts {
+		entries = append(entries, LeaderboardEntry{
+			AttemptID:       leaderboardAttempt.ID,
+			Rank:            index + 1,
+			Score:           leaderboardAttempt.Score,
+			TotalDifference: leaderboardAttempt.TotalDifference,
+			ExactMatches:    leaderboardAttempt.ExactMatches,
+			IsCurrent:       hasSubmittedAttempt && leaderboardAttempt.ID == attempt.ID,
+		})
+	}
+
+	return LeaderboardState{
+		GameDate:     game.GameDate,
+		HasGame:      true,
+		Rank:         rank,
+		TotalPlayers: totalPlayers,
+		Leaderboard:  entries,
+	}, nil
+}
+
 func (s *Service) finalizeAttempt(tx *gorm.DB, attempt *models.GameAttempt, products []models.DailyGameProduct) error {
 	guessByProduct := make(map[uint]models.GameGuess, len(attempt.Guesses))
 	for _, guess := range attempt.Guesses {
@@ -303,6 +388,7 @@ func (s *Service) finalizeAttempt(tx *gorm.DB, attempt *models.GameAttempt, prod
 	}
 
 	totalDifference := 0
+	score := int64(0)
 	exactMatches := 0
 
 	for _, product := range products {
@@ -312,6 +398,7 @@ func (s *Service) finalizeAttempt(tx *gorm.DB, attempt *models.GameAttempt, prod
 		}
 
 		difference := absInt(product.EffectivePrice - guess.GuessPrice)
+		score += squaredDifference(product.EffectivePrice, guess.GuessPrice)
 		isExact := difference == 0
 		if isExact {
 			exactMatches++
@@ -331,6 +418,7 @@ func (s *Service) finalizeAttempt(tx *gorm.DB, attempt *models.GameAttempt, prod
 
 	now := time.Now().UTC()
 	if err := tx.Model(&attempt).Updates(map[string]any{
+		"score":            score,
 		"submitted_at":     &now,
 		"total_difference": totalDifference,
 		"exact_matches":    exactMatches,
@@ -513,14 +601,16 @@ func (s *Service) attemptStanding(ctx context.Context, attempt models.GameAttemp
 	if err := s.db.WithContext(ctx).
 		Model(&models.GameAttempt{}).
 		Where("daily_game_id = ? AND submitted_at IS NOT NULL", attempt.DailyGameID).
-		Where("(total_difference < ?) OR "+
-			"(total_difference = ? AND exact_matches > ?) OR "+
-			"(total_difference = ? AND exact_matches = ? AND submitted_at < ?) OR "+
-			"(total_difference = ? AND exact_matches = ? AND submitted_at = ? AND id < ?)",
-			attempt.TotalDifference,
-			attempt.TotalDifference, attempt.ExactMatches,
-			attempt.TotalDifference, attempt.ExactMatches, attempt.SubmittedAt,
-			attempt.TotalDifference, attempt.ExactMatches, attempt.SubmittedAt, attempt.ID,
+		Where("(score < ?) OR "+
+			"(score = ? AND total_difference < ?) OR "+
+			"(score = ? AND total_difference = ? AND exact_matches > ?) OR "+
+			"(score = ? AND total_difference = ? AND exact_matches = ? AND submitted_at < ?) OR "+
+			"(score = ? AND total_difference = ? AND exact_matches = ? AND submitted_at = ? AND id < ?)",
+			attempt.Score,
+			attempt.Score, attempt.TotalDifference,
+			attempt.Score, attempt.TotalDifference, attempt.ExactMatches,
+			attempt.Score, attempt.TotalDifference, attempt.ExactMatches, attempt.SubmittedAt,
+			attempt.Score, attempt.TotalDifference, attempt.ExactMatches, attempt.SubmittedAt, attempt.ID,
 		).
 		Count(&better).Error; err != nil {
 		return 0, 0, fmt.Errorf("count better attempts: %w", err)
@@ -533,6 +623,7 @@ func (s *Service) leaderboardAttempts(ctx context.Context, gameID uint) ([]model
 	var attempts []models.GameAttempt
 	if err := s.db.WithContext(ctx).
 		Where("daily_game_id = ? AND submitted_at IS NOT NULL", gameID).
+		Order("score ASC").
 		Order("total_difference ASC").
 		Order("exact_matches DESC").
 		Order("submitted_at ASC").
@@ -543,6 +634,48 @@ func (s *Service) leaderboardAttempts(ctx context.Context, gameID uint) ([]model
 	}
 
 	return attempts, nil
+}
+
+func (s *Service) allLeaderboardAttempts(ctx context.Context, gameID uint) ([]models.GameAttempt, error) {
+	var attempts []models.GameAttempt
+	if err := s.db.WithContext(ctx).
+		Where("daily_game_id = ? AND submitted_at IS NOT NULL", gameID).
+		Order("score ASC").
+		Order("total_difference ASC").
+		Order("exact_matches DESC").
+		Order("submitted_at ASC").
+		Order("id ASC").
+		Find(&attempts).Error; err != nil {
+		return nil, fmt.Errorf("load full leaderboard: %w", err)
+	}
+
+	return attempts, nil
+}
+
+func (s *Service) repairAttemptScores(ctx context.Context, gameID uint) error {
+	var attempts []models.GameAttempt
+	if err := s.db.WithContext(ctx).
+		Preload("Guesses").
+		Where("daily_game_id = ? AND submitted_at IS NOT NULL", gameID).
+		Find(&attempts).Error; err != nil {
+		return fmt.Errorf("load attempts for score repair: %w", err)
+	}
+
+	for _, attempt := range attempts {
+		score := attemptScore(attempt.Guesses)
+		if attempt.Score == score {
+			continue
+		}
+
+		if err := s.db.WithContext(ctx).
+			Model(&models.GameAttempt{}).
+			Where("id = ?", attempt.ID).
+			Update("score", score).Error; err != nil {
+			return fmt.Errorf("repair attempt score: %w", err)
+		}
+	}
+
+	return nil
 }
 
 func (s *Service) today() time.Time {
@@ -669,4 +802,22 @@ func absInt(value int) int {
 		return -value
 	}
 	return value
+}
+
+func squaredDifference(actual int, guess int) int64 {
+	delta := int64(actual - guess)
+	return delta * delta
+}
+
+func attemptScore(guesses []models.GameGuess) int64 {
+	score := int64(0)
+	for _, guess := range guesses {
+		if guess.ActualPrice != 0 || guess.GuessPrice != 0 {
+			score += squaredDifference(guess.ActualPrice, guess.GuessPrice)
+			continue
+		}
+
+		score += int64(guess.Difference) * int64(guess.Difference)
+	}
+	return score
 }

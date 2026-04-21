@@ -59,9 +59,19 @@ type ResultsPageView struct {
 	Panel    ResultsPanelView
 }
 
+type LeaderboardPageView struct {
+	BaseView
+	GameDate     string
+	HasGame      bool
+	Rank         int
+	TotalPlayers int
+	Rows         []LeaderboardRowView
+}
+
 type ResultsPanelView struct {
 	BaseView
 	GameDate        string
+	Score           int64
 	TotalDifference int
 	ExactMatches    int
 	Rank            int
@@ -95,6 +105,7 @@ type ResultsCardView struct {
 
 type LeaderboardRowView struct {
 	Rank            int
+	Score           int64
 	TotalDifference int
 	ExactMatches    int
 	IsCurrent       bool
@@ -195,6 +206,7 @@ func BuildResultsPanelView(locale i18n.Locale, currentPath string, state game.Re
 	for _, entry := range state.Leaderboard {
 		leaderboard = append(leaderboard, LeaderboardRowView{
 			Rank:            entry.Rank,
+			Score:           entry.Score,
 			TotalDifference: entry.TotalDifference,
 			ExactMatches:    entry.ExactMatches,
 			IsCurrent:       entry.IsCurrent,
@@ -204,12 +216,35 @@ func BuildResultsPanelView(locale i18n.Locale, currentPath string, state game.Re
 	return ResultsPanelView{
 		BaseView:        newBaseView(locale, currentPath),
 		GameDate:        humanDate(locale, state.GameDate),
+		Score:           state.Attempt.Score,
 		TotalDifference: state.Attempt.TotalDifference,
 		ExactMatches:    state.Attempt.ExactMatches,
 		Rank:            state.Rank,
 		TotalPlayers:    state.TotalPlayers,
 		Cards:           cards,
 		Leaderboard:     leaderboard,
+	}
+}
+
+func BuildLeaderboardPageView(locale i18n.Locale, currentPath string, state game.LeaderboardState) LeaderboardPageView {
+	rows := make([]LeaderboardRowView, 0, len(state.Leaderboard))
+	for _, entry := range state.Leaderboard {
+		rows = append(rows, LeaderboardRowView{
+			Rank:            entry.Rank,
+			Score:           entry.Score,
+			TotalDifference: entry.TotalDifference,
+			ExactMatches:    entry.ExactMatches,
+			IsCurrent:       entry.IsCurrent,
+		})
+	}
+
+	return LeaderboardPageView{
+		BaseView:     newBaseView(locale, currentPath),
+		GameDate:     humanDate(locale, state.GameDate),
+		HasGame:      state.HasGame,
+		Rank:         state.Rank,
+		TotalPlayers: state.TotalPlayers,
+		Rows:         rows,
 	}
 }
 
@@ -242,6 +277,10 @@ func BuildAdminViewFromInputs(locale i18n.Locale, currentPath string, date time.
 
 func FormatISK(value int) string {
 	return iskPrinter.Sprintf("%d kr.", value)
+}
+
+func FormatNumber(value int64) string {
+	return iskPrinter.Sprintf("%d", value)
 }
 
 func FormatDiff(value int) string {

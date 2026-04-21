@@ -1,12 +1,13 @@
 package i18n
 
 var copyEN = Copy{
-	SiteTitle: "Price Guesser",
+	SiteTitle: "Krondle",
 
-	NavHome:  "Home",
-	NavPlay:  "Play",
-	NavAdmin: "Admin",
-	NavAbout: "About",
+	NavHome:        "Home",
+	NavPlay:        "Play",
+	NavLeaderboard: "Leaderboard",
+	NavAdmin:       "Admin",
+	NavAbout:       "About",
 
 	HomeTitle:           "Guess today's three Kronan prices.",
 	HomeIntro:           "One session, one submission flow, three products. The game snapshot is fixed for the day and scored against the stored prices in PostgreSQL.",
@@ -19,7 +20,7 @@ var copyEN = Copy{
 	HomeCreateGameLink:  "Create today's game",
 	HomeOpenAdminLink:   "Open admin",
 
-	PlayNoGame:      "There is no daily game stored for this date yet.",
+	PlayNoGame: "There is no daily game stored for this date yet.",
 
 	EmptyGameTitle:     "No daily game yet",
 	EmptyGameMissing:   "Nothing is configured for",
@@ -42,6 +43,7 @@ var copyEN = Copy{
 	ResultsTitlePrefix:     "Results for",
 	ResultsIntro:           "Your attempt is finished. This page compares your score against other submitted attempts for the same day.",
 	ResultsHeading:         "Results",
+	ResultsScore:           "Score",
 	ResultsTotalDifference: "Total difference",
 	ResultsExactMatches:    "Exact matches",
 	ResultsYourRank:        "Your rank",
@@ -54,6 +56,16 @@ var copyEN = Copy{
 	ResultsYouMarker:       "you",
 	ResultsSpotOn:          "Spot on",
 	ResultsOffSuffix:       "off",
+
+	LeaderboardTitle:           "Leaderboard",
+	LeaderboardIntro:           "Submitted attempts for the daily game on %s.",
+	LeaderboardNoEntries:       "No completed attempts have been submitted yet.",
+	LeaderboardRank:            "Rank",
+	LeaderboardScore:           "Score",
+	LeaderboardTotalDifference: "Total difference",
+	LeaderboardExactMatches:    "Exact matches",
+	LeaderboardStatus:          "Status",
+	LeaderboardYou:             "You",
 
 	AboutTitle:        "About",
 	AboutIntro:        "The daily game for %s is served from Go with templ, HTMX, PostgreSQL, and plain CSS.",
@@ -98,12 +110,13 @@ var copyEN = Copy{
 }
 
 var copyIS = Copy{
-	SiteTitle: "Price Guesser",
+	SiteTitle: "Krónla",
 
-	NavHome:  "Heim",
-	NavPlay:  "Leikur",
-	NavAdmin: "Stjórnborð",
-	NavAbout: "Um vefinn",
+	NavHome:        "Heim",
+	NavPlay:        "Leikur",
+	NavLeaderboard: "Stigatafla",
+	NavAdmin:       "Stjórnborð",
+	NavAbout:       "Um vefinn",
 
 	HomeTitle:           "Giskaðu á þrjú verð dagsins í Krónunni.",
 	HomeIntro:           "Ein lota, þrjár vörur. Dagleg mynd af leiknum er föst yfir daginn og skor er reiknað út frá geymdum verðum í PostgreSQL.",
@@ -116,7 +129,7 @@ var copyIS = Copy{
 	HomeCreateGameLink:  "Búa til leik dagsins",
 	HomeOpenAdminLink:   "Opna stjórnborð",
 
-	PlayNoGame:      "Enginn daglegur leikur er vistaður fyrir þessa dagsetningu.",
+	PlayNoGame: "Enginn daglegur leikur er vistaður fyrir þessa dagsetningu.",
 
 	EmptyGameTitle:     "Enginn daglegur leikur enn",
 	EmptyGameMissing:   "Ekkert hefur verið skilgreint fyrir",
@@ -139,6 +152,7 @@ var copyIS = Copy{
 	ResultsTitlePrefix:     "Niðurstöður fyrir",
 	ResultsIntro:           "Lotan þín er búin. Hér sérðu samanburð við aðrar innsendar tilraunir sama dags.",
 	ResultsHeading:         "Niðurstöður",
+	ResultsScore:           "Skor",
 	ResultsTotalDifference: "Heildarmunur",
 	ResultsExactMatches:    "Nákvæm svör",
 	ResultsYourRank:        "Sæti þitt",
@@ -151,6 +165,16 @@ var copyIS = Copy{
 	ResultsYouMarker:       "þú",
 	ResultsSpotOn:          "Nákvæmt",
 	ResultsOffSuffix:       "frá",
+
+	LeaderboardTitle:           "Stigatafla",
+	LeaderboardIntro:           "Innsendar tilraunir fyrir daglega leikinn þann %s.",
+	LeaderboardNoEntries:       "Engar lokatilraunir hafa verið sendar inn enn.",
+	LeaderboardRank:            "Sæti",
+	LeaderboardScore:           "Skor",
+	LeaderboardTotalDifference: "Heildarmunur",
+	LeaderboardExactMatches:    "Nákvæm svör",
+	LeaderboardStatus:          "Staða",
+	LeaderboardYou:             "Þú",
 
 	AboutTitle:        "Um vefinn",
 	AboutIntro:        "Daglegi leikurinn fyrir %s er keyrður með Go, templ, HTMX, PostgreSQL og einföldu CSS.",

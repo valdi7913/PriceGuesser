@@ -1,0 +1,26 @@
+package pages
+
+import (
+	"fmt"
+	"strconv"
+
+	vm "PriceGuesser/internal/viewmodel"
+	"PriceGuesser/templates/components"
+)
+
+templ Leaderboard(view vm.LeaderboardPageView) {
+	@components.Layout(view.BaseView, view.Copy.NavLeaderboard) {
+		@components.Container() {
+			<h1>{ view.Copy.LeaderboardTitle }</h1>
+			if view.HasGame {
+				<p>{ fmt.Sprintf(view.Copy.LeaderboardIntro, view.GameDate) }</p>
+				if view.Rank > 0 {
+					<p><strong>{ view.Copy.ResultsYourRank }:</strong> { strconv.Itoa(view.Rank) } { view.Copy.ResultsOf } { strconv.Itoa(view.TotalPlayers) }</p>
+				}
+				@components.LeaderboardTable(view.BaseView, view.Rows)
+			} else {
+				<p>{ view.Copy.PlayNoGame }</p>
+			}
+		}
+	}
+}
