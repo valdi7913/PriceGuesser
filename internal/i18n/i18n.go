@@ -32,8 +32,6 @@ type Copy struct {
 	HomeCreateGameLink  string
 	HomeOpenAdminLink   string
 
-	PlayTitlePrefix string
-	PlayIntro       string
 	PlayNoGame      string
 
 	EmptyGameTitle     string

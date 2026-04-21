@@ -19,8 +19,6 @@ var copyEN = Copy{
 	HomeCreateGameLink:  "Create today's game",
 	HomeOpenAdminLink:   "Open admin",
 
-	PlayTitlePrefix: "Price challenge for",
-	PlayIntro:       "Each browser gets one persistent session cookie. You answer one product at a time until the final results page is ready.",
 	PlayNoGame:      "There is no daily game stored for this date yet.",
 
 	EmptyGameTitle:     "No daily game yet",
@@ -118,8 +116,6 @@ var copyIS = Copy{
 	HomeCreateGameLink:  "Búa til leik dagsins",
 	HomeOpenAdminLink:   "Opna stjórnborð",
 
-	PlayTitlePrefix: "Verðaleikur fyrir",
-	PlayIntro:       "Hver vafri fær sitt eigið session-cookie. Þú svarar einni vöru í einu þar til lokaniðurstaðan birtist.",
 	PlayNoGame:      "Enginn daglegur leikur er vistaður fyrir þessa dagsetningu.",
 
 	EmptyGameTitle:     "Enginn daglegur leikur enn",

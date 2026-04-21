@@ -8,10 +8,7 @@ import (
 templ Play(view vm.PlayPageView) {
 	@components.Layout(view.BaseView, view.Copy.NavPlay) {
 		@components.Container() {
-			<h1>{ view.Copy.PlayTitlePrefix } { view.GameDate }</h1>
-			if view.HasGame {
-				<p>{ view.Copy.PlayIntro }</p>
-			} else {
+			if !view.HasGame {
 				<p>{ view.Copy.PlayNoGame }</p>
 			}
 			if view.HasGame {
