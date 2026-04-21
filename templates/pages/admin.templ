@@ -24,7 +24,7 @@ templ Admin(view vm.AdminView) {
 				if view.SaveMessage != "" {
 					<div class="notice success">{ view.SaveMessage }</div>
 				}
-				<form class="admin-form" method="post" action={ vm.LocalePath(view.Locale, "/admin") }>
+				<form class="admin-form" method="post" action={ vm.LocalePath(view.Locale, "/admin") } hx-boost="false">
 					<label class="admin-date-field" for="game_date">
 						<span>{ view.Copy.AdminDateLabel }</span>
 						<input id="game_date" name="game_date" type="date" value={ view.TargetDate }/>

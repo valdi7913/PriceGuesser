@@ -14,9 +14,15 @@ templ Layout(base vm.BaseView, title string) {
 			<script src="https://cdn.jsdelivr.net/npm/htmx.org@2.0.7/dist/htmx.min.js" defer></script>
 		</head>
 		<body>
-			<div class="site-shell">
+			<div
+				class="site-shell"
+				hx-boost="true"
+				hx-target="#page-content"
+				hx-select="#page-content"
+				hx-swap="innerHTML show:top"
+			>
 				@Navbar(base)
-				<main class="page">
+				<main id="page-content" class="page">
 					{ children... }
 				</main>
 			</div>
