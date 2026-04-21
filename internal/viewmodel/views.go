@@ -1,11 +1,13 @@
 package viewmodel
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
 
 	"PriceGuesser/internal/game"
+	"PriceGuesser/internal/i18n"
 	"PriceGuesser/internal/models"
 
 	"golang.org/x/text/language"
@@ -14,17 +16,27 @@ import (
 
 var iskPrinter = message.NewPrinter(language.Icelandic)
 
+type BaseView struct {
+	Locale      i18n.Locale
+	Copy        i18n.Copy
+	CurrentPath string
+}
+
 type HomeView struct {
+	BaseView
 	GameDate        string
 	HasGame         bool
 	AutoSyncEnabled bool
 }
 
 type AboutView struct {
+	BaseView
 	GameDate string
+	Intro    string
 }
 
 type PlayPageView struct {
+	BaseView
 	GameDate        string
 	HasGame         bool
 	AutoSyncEnabled bool
@@ -32,6 +44,7 @@ type PlayPageView struct {
 }
 
 type PlayPanelView struct {
+	BaseView
 	GameDate       string
 	AnsweredCount  int
 	RemainingCount int
@@ -41,11 +54,13 @@ type PlayPanelView struct {
 }
 
 type ResultsPageView struct {
+	BaseView
 	GameDate string
 	Panel    ResultsPanelView
 }
 
 type ResultsPanelView struct {
+	BaseView
 	GameDate        string
 	TotalDifference int
 	ExactMatches    int
@@ -86,6 +101,7 @@ type LeaderboardRowView struct {
 }
 
 type AdminView struct {
+	BaseView
 	TargetDate      string
 	HasExistingGame bool
 	AutoSyncEnabled bool
@@ -104,39 +120,48 @@ type AdminProductView struct {
 	Price        string
 }
 
-func BuildHomeView(date time.Time, hasGame bool, autoSyncEnabled bool) HomeView {
+func BuildHomeView(locale i18n.Locale, currentPath string, date time.Time, hasGame bool, autoSyncEnabled bool) HomeView {
 	return HomeView{
-		GameDate:        humanDate(date),
+		BaseView:        newBaseView(locale, currentPath),
+		GameDate:        humanDate(locale, date),
 		HasGame:         hasGame,
 		AutoSyncEnabled: autoSyncEnabled,
 	}
 }
 
-func BuildAboutView(date time.Time) AboutView {
-	return AboutView{GameDate: humanDate(date)}
-}
-
-func BuildPlayPageView(state game.PlayState) PlayPageView {
-	return PlayPageView{
-		GameDate: humanDate(state.GameDate),
-		HasGame:  true,
-		Panel:    BuildPlayPanelView(state),
+func BuildAboutView(locale i18n.Locale, currentPath string, date time.Time) AboutView {
+	base := newBaseView(locale, currentPath)
+	return AboutView{
+		BaseView: base,
+		GameDate: humanDate(locale, date),
+		Intro:    fmt.Sprintf(base.Copy.AboutIntro, humanDate(locale, date)),
 	}
 }
 
-func BuildEmptyPlayPageView(date time.Time, autoSyncEnabled bool) PlayPageView {
+func BuildPlayPageView(locale i18n.Locale, currentPath string, state game.PlayState) PlayPageView {
+	base := newBaseView(locale, currentPath)
 	return PlayPageView{
-		GameDate:        humanDate(date),
+		BaseView: base,
+		GameDate: humanDate(locale, state.GameDate),
+		HasGame:  true,
+		Panel:    BuildPlayPanelView(locale, currentPath, state),
+	}
+}
+
+func BuildEmptyPlayPageView(locale i18n.Locale, currentPath string, date time.Time, autoSyncEnabled bool) PlayPageView {
+	return PlayPageView{
+		BaseView:        newBaseView(locale, currentPath),
+		GameDate:        humanDate(locale, date),
 		HasGame:         false,
 		AutoSyncEnabled: autoSyncEnabled,
 	}
 }
 
-func BuildPlayPanelView(state game.PlayState) PlayPanelView {
+func BuildPlayPanelView(locale i18n.Locale, currentPath string, state game.PlayState) PlayPanelView {
 	current, answeredCount := currentPlayCard(state.Products, state.GuessByID)
-
 	return PlayPanelView{
-		GameDate:       humanDate(state.GameDate),
+		BaseView:       newBaseView(locale, currentPath),
+		GameDate:       humanDate(locale, state.GameDate),
 		AnsweredCount:  answeredCount,
 		RemainingCount: len(state.Products) - answeredCount,
 		TotalCount:     len(state.Products),
@@ -145,14 +170,15 @@ func BuildPlayPanelView(state game.PlayState) PlayPanelView {
 	}
 }
 
-func BuildResultsPageView(state game.ResultsState) ResultsPageView {
+func BuildResultsPageView(locale i18n.Locale, currentPath string, state game.ResultsState) ResultsPageView {
 	return ResultsPageView{
-		GameDate: humanDate(state.GameDate),
-		Panel:    BuildResultsPanelView(state),
+		BaseView: newBaseView(locale, currentPath),
+		GameDate: humanDate(locale, state.GameDate),
+		Panel:    BuildResultsPanelView(locale, currentPath, state),
 	}
 }
 
-func BuildResultsPanelView(state game.ResultsState) ResultsPanelView {
+func BuildResultsPanelView(locale i18n.Locale, currentPath string, state game.ResultsState) ResultsPanelView {
 	cards := make([]ResultsCardView, 0, len(state.Products))
 	for _, product := range state.Products {
 		base := playCardFromProduct(product, state.GuessByID)
@@ -176,7 +202,8 @@ func BuildResultsPanelView(state game.ResultsState) ResultsPanelView {
 	}
 
 	return ResultsPanelView{
-		GameDate:        humanDate(state.GameDate),
+		BaseView:        newBaseView(locale, currentPath),
+		GameDate:        humanDate(locale, state.GameDate),
 		TotalDifference: state.Attempt.TotalDifference,
 		ExactMatches:    state.Attempt.ExactMatches,
 		Rank:            state.Rank,
@@ -186,13 +213,14 @@ func BuildResultsPanelView(state game.ResultsState) ResultsPanelView {
 	}
 }
 
-func BuildAdminView(date time.Time, existingProducts int, autoSyncEnabled bool) AdminView {
+func BuildAdminView(locale i18n.Locale, currentPath string, date time.Time, existingProducts int, autoSyncEnabled bool) AdminView {
 	products := make([]AdminProductView, 0, 3)
 	for i := 1; i <= 3; i++ {
 		products = append(products, AdminProductView{Index: i})
 	}
 
 	return AdminView{
+		BaseView:        newBaseView(locale, currentPath),
 		TargetDate:      date.Format("2006-01-02"),
 		HasExistingGame: existingProducts > 0,
 		AutoSyncEnabled: autoSyncEnabled,
@@ -200,8 +228,9 @@ func BuildAdminView(date time.Time, existingProducts int, autoSyncEnabled bool) 
 	}
 }
 
-func BuildAdminViewFromInputs(date time.Time, products []AdminProductView, hasExistingGame bool, autoSyncEnabled bool, saveMessage string, errorMessage string) AdminView {
+func BuildAdminViewFromInputs(locale i18n.Locale, currentPath string, date time.Time, products []AdminProductView, hasExistingGame bool, autoSyncEnabled bool, saveMessage string, errorMessage string) AdminView {
 	return AdminView{
+		BaseView:        newBaseView(locale, currentPath),
 		TargetDate:      date.Format("2006-01-02"),
 		HasExistingGame: hasExistingGame,
 		AutoSyncEnabled: autoSyncEnabled,
@@ -222,12 +251,59 @@ func FormatDiff(value int) string {
 	return iskPrinter.Sprintf("%d kr. off", value)
 }
 
+func FormatDiffFor(locale i18n.Locale, value int) string {
+	copy := i18n.Localize(locale)
+	if value == 0 {
+		return copy.ResultsSpotOn
+	}
+	return iskPrinter.Sprintf("%d kr. %s", value, copy.ResultsOffSuffix)
+}
+
 func GuessFieldName(id uint) string {
 	return "guess_" + strconv.FormatUint(uint64(id), 10)
 }
 
-func humanDate(value time.Time) string {
-	return value.Format("2 January 2006")
+func LocalePath(locale i18n.Locale, suffix string) string {
+	return i18n.Path(locale, suffix)
+}
+
+func AlternateLocalePath(base BaseView) string {
+	target := i18n.LocaleEN
+	if base.Locale == i18n.LocaleEN {
+		target = i18n.LocaleIS
+	}
+
+	path := strings.TrimSpace(base.CurrentPath)
+	if path == "" || path == "/" {
+		return i18n.Path(target, "/")
+	}
+
+	for _, locale := range []i18n.Locale{i18n.LocaleIS, i18n.LocaleEN} {
+		prefix := "/" + string(locale)
+		if path == prefix {
+			return i18n.Path(target, "/")
+		}
+		if strings.HasPrefix(path, prefix+"/") {
+			return i18n.Path(target, strings.TrimPrefix(path, prefix))
+		}
+	}
+
+	return i18n.Path(target, path)
+}
+
+func AlternateLocaleLabel(base BaseView) string {
+	if base.Locale == i18n.LocaleEN {
+		return "IS"
+	}
+	return "EN"
+}
+
+func Progress(locale i18n.Locale, answered int, total int) string {
+	return i18n.ProgressLabel(locale, answered, total)
+}
+
+func humanDate(locale i18n.Locale, value time.Time) string {
+	return i18n.HumanDate(locale, value)
 }
 
 func firstNonEmpty(values ...string) string {
@@ -237,6 +313,15 @@ func firstNonEmpty(values ...string) string {
 		}
 	}
 	return ""
+}
+
+func newBaseView(locale i18n.Locale, currentPath string) BaseView {
+	resolved := i18n.ParseLocale(string(locale))
+	return BaseView{
+		Locale:      resolved,
+		Copy:        i18n.Localize(resolved),
+		CurrentPath: currentPath,
+	}
 }
 
 func playCardFromProduct(product models.DailyGameProduct, guesses map[uint]models.GameGuess) PlayCardView {

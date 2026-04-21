@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"PriceGuesser/internal/game"
+	"PriceGuesser/internal/i18n"
 	"PriceGuesser/internal/models"
 	vm "PriceGuesser/internal/viewmodel"
 	"PriceGuesser/templates/components"
@@ -37,17 +38,26 @@ func NewHandlers(gameService *game.Service, sessionCookieName, sessionCookiePath
 
 func (h *Handlers) Router() http.Handler {
 	r := chi.NewRouter()
-	r.Get("/", h.index)
-	r.Get("/about", h.about)
-	r.Get("/play", h.play)
-	r.Post("/play/submit", h.submit)
-	r.Get("/results", h.results)
-	r.Get("/admin", h.admin)
-	r.Post("/admin", h.saveAdmin)
+	r.Get("/", h.rootRedirect)
+	r.Route("/{locale}", func(r chi.Router) {
+		r.Get("/", h.index)
+		r.Get("/about", h.about)
+		r.Get("/play", h.play)
+		r.Post("/play/submit", h.submit)
+		r.Get("/results", h.results)
+		r.Get("/admin", h.admin)
+		r.Post("/admin", h.saveAdmin)
+	})
 	return r
 }
 
+func (h *Handlers) rootRedirect(w http.ResponseWriter, r *http.Request) {
+	locale := i18n.DetectPreferredLocale(r.Header.Get("Accept-Language"))
+	http.Redirect(w, r, vm.LocalePath(locale, "/"), http.StatusSeeOther)
+}
+
 func (h *Handlers) index(w http.ResponseWriter, r *http.Request) {
+	locale := h.localeFromRequest(r)
 	gameDate := h.gameService.Today()
 	existing, err := h.gameService.LoadGameForDate(r.Context(), gameDate)
 	if err != nil {
@@ -56,14 +66,16 @@ func (h *Handlers) index(w http.ResponseWriter, r *http.Request) {
 	}
 
 	hasGame := existing != nil && len(existing.Products) > 0
-	h.render(w, r, pages.Index(vm.BuildHomeView(gameDate, hasGame, h.gameService.AutoSyncEnabled())))
+	h.render(w, r, pages.Index(vm.BuildHomeView(locale, r.URL.Path, gameDate, hasGame, h.gameService.AutoSyncEnabled())))
 }
 
 func (h *Handlers) about(w http.ResponseWriter, r *http.Request) {
-	h.render(w, r, pages.About(vm.BuildAboutView(h.gameService.Today())))
+	locale := h.localeFromRequest(r)
+	h.render(w, r, pages.About(vm.BuildAboutView(locale, r.URL.Path, h.gameService.Today())))
 }
 
 func (h *Handlers) play(w http.ResponseWriter, r *http.Request) {
+	locale := h.localeFromRequest(r)
 	sessionID, err := h.ensureBrowserSession(w, r)
 	if err != nil {
 		h.renderError(w, r, err)
@@ -73,23 +85,25 @@ func (h *Handlers) play(w http.ResponseWriter, r *http.Request) {
 	state, err := h.gameService.CurrentPlayState(r.Context(), sessionID)
 	if err != nil {
 		if errors.Is(err, game.ErrGameNotConfigured) {
-			h.render(w, r, pages.Play(vm.BuildEmptyPlayPageView(h.gameService.Today(), h.gameService.AutoSyncEnabled())))
+			h.render(w, r, pages.Play(vm.BuildEmptyPlayPageView(locale, r.URL.Path, h.gameService.Today(), h.gameService.AutoSyncEnabled())))
 			return
 		}
 		h.renderError(w, r, err)
 		return
 	}
 
-	view := vm.BuildPlayPageView(state)
+	view := vm.BuildPlayPageView(locale, r.URL.Path, state)
 	view.AutoSyncEnabled = h.gameService.AutoSyncEnabled()
 	if state.Attempt.SubmittedAt != nil {
-		http.Redirect(w, r, "/results", http.StatusSeeOther)
+		http.Redirect(w, r, vm.LocalePath(locale, "/results"), http.StatusSeeOther)
 		return
 	}
 	h.render(w, r, pages.Play(view))
 }
 
 func (h *Handlers) submit(w http.ResponseWriter, r *http.Request) {
+	locale := h.localeFromRequest(r)
+	copy := i18n.Localize(locale)
 	sessionID, err := h.ensureBrowserSession(w, r)
 	if err != nil {
 		h.renderError(w, r, err)
@@ -100,7 +114,7 @@ func (h *Handlers) submit(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if errors.Is(err, game.ErrGameNotConfigured) {
 			w.WriteHeader(http.StatusConflict)
-			h.render(w, r, components.EmptyGamePanel(vm.BuildEmptyPlayPageView(h.gameService.Today(), h.gameService.AutoSyncEnabled())))
+			h.render(w, r, components.EmptyGamePanel(vm.BuildEmptyPlayPageView(locale, r.URL.Path, h.gameService.Today(), h.gameService.AutoSyncEnabled())))
 			return
 		}
 		h.renderError(w, r, err)
@@ -108,49 +122,50 @@ func (h *Handlers) submit(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := r.ParseForm(); err != nil {
-		h.renderPartialValidation(w, r, state, "Could not read the submitted guesses.")
+		h.renderPartialValidation(w, r, state, copy.ValidationReadGuess)
 		return
 	}
 
 	productIDText := strings.TrimSpace(r.FormValue("product_id"))
 	productIDNumber, err := strconv.ParseUint(productIDText, 10, 64)
 	if err != nil || productIDNumber == 0 {
-		h.renderPartialValidation(w, r, state, "The submitted product was invalid.")
+		h.renderPartialValidation(w, r, state, copy.ValidationInvalidItem)
 		return
 	}
 
 	rawGuess := strings.TrimSpace(r.FormValue(vm.GuessFieldName(uint(productIDNumber))))
 	if rawGuess == "" {
-		h.renderPartialValidation(w, r, state, "Enter a guess before continuing.")
+		h.renderPartialValidation(w, r, state, copy.ValidationMissingGuess)
 		return
 	}
 
 	guessValue, err := strconv.Atoi(rawGuess)
 	if err != nil || guessValue < 0 {
-		h.renderPartialValidation(w, r, state, "Guesses must be whole króna amounts.")
+		h.renderPartialValidation(w, r, state, copy.ValidationGuessWhole)
 		return
 	}
 
 	_, completed, err := h.gameService.SaveGuess(r.Context(), sessionID, uint(productIDNumber), guessValue)
 	if err != nil {
 		if errors.Is(err, game.ErrAlreadySubmitted) {
-			http.Redirect(w, r, "/results", http.StatusSeeOther)
+			http.Redirect(w, r, vm.LocalePath(locale, "/results"), http.StatusSeeOther)
 			return
 		}
 
-		h.renderPartialValidation(w, r, withGuessValue(state, uint(productIDNumber), rawGuess), "The guess could not be saved. Try again.")
+		h.renderPartialValidation(w, r, withGuessValue(state, uint(productIDNumber), rawGuess), copy.ValidationGuessSave)
 		return
 	}
 
 	if completed {
-		http.Redirect(w, r, "/results", http.StatusSeeOther)
+		http.Redirect(w, r, vm.LocalePath(locale, "/results"), http.StatusSeeOther)
 		return
 	}
 
-	http.Redirect(w, r, "/play", http.StatusSeeOther)
+	http.Redirect(w, r, vm.LocalePath(locale, "/play"), http.StatusSeeOther)
 }
 
 func (h *Handlers) results(w http.ResponseWriter, r *http.Request) {
+	locale := h.localeFromRequest(r)
 	sessionID, err := h.ensureBrowserSession(w, r)
 	if err != nil {
 		h.renderError(w, r, err)
@@ -160,24 +175,26 @@ func (h *Handlers) results(w http.ResponseWriter, r *http.Request) {
 	state, err := h.gameService.Results(r.Context(), sessionID)
 	if err != nil {
 		if errors.Is(err, game.ErrGameNotConfigured) || errors.Is(err, game.ErrResultsNotReady) {
-			http.Redirect(w, r, "/play", http.StatusSeeOther)
+			http.Redirect(w, r, vm.LocalePath(locale, "/play"), http.StatusSeeOther)
 			return
 		}
 		h.renderError(w, r, err)
 		return
 	}
 
-	h.render(w, r, pages.Results(vm.BuildResultsPageView(state)))
+	h.render(w, r, pages.Results(vm.BuildResultsPageView(locale, r.URL.Path, state)))
 }
 
 func (h *Handlers) admin(w http.ResponseWriter, r *http.Request) {
+	locale := h.localeFromRequest(r)
+	copy := i18n.Localize(locale)
 	date, err := h.parseAdminDate(r.URL.Query().Get("date"))
 	if err != nil {
-		h.render(w, r, pages.Admin(vm.BuildAdminViewFromInputs(h.gameService.Today(), blankAdminProducts(), false, h.gameService.AutoSyncEnabled(), "", "Enter a valid date in YYYY-MM-DD format.")))
+		h.render(w, r, pages.Admin(vm.BuildAdminViewFromInputs(locale, r.URL.Path, h.gameService.Today(), blankAdminProducts(), false, h.gameService.AutoSyncEnabled(), "", copy.ValidationInvalidDate)))
 		return
 	}
 
-	view, err := h.buildAdminView(r.Context(), date, "", "")
+	view, err := h.buildAdminView(r.Context(), locale, r.URL.Path, date, "", "")
 	if err != nil {
 		h.renderError(w, r, err)
 		return
@@ -187,34 +204,36 @@ func (h *Handlers) admin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handlers) saveAdmin(w http.ResponseWriter, r *http.Request) {
+	locale := h.localeFromRequest(r)
+	copy := i18n.Localize(locale)
 	if err := r.ParseForm(); err != nil {
-		h.render(w, r, pages.Admin(vm.BuildAdminViewFromInputs(h.gameService.Today(), blankAdminProducts(), false, h.gameService.AutoSyncEnabled(), "", "Could not read the admin form.")))
+		h.render(w, r, pages.Admin(vm.BuildAdminViewFromInputs(locale, r.URL.Path, h.gameService.Today(), blankAdminProducts(), false, h.gameService.AutoSyncEnabled(), "", copy.ValidationAdminRead)))
 		return
 	}
 
 	date, err := h.parseAdminDate(strings.TrimSpace(r.FormValue("game_date")))
 	if err != nil {
-		h.render(w, r, pages.Admin(vm.BuildAdminViewFromInputs(h.gameService.Today(), blankAdminProducts(), false, h.gameService.AutoSyncEnabled(), "", "Enter a valid date in YYYY-MM-DD format.")))
+		h.render(w, r, pages.Admin(vm.BuildAdminViewFromInputs(locale, r.URL.Path, h.gameService.Today(), blankAdminProducts(), false, h.gameService.AutoSyncEnabled(), "", copy.ValidationInvalidDate)))
 		return
 	}
 
-	products, input, validationErr := parseAdminProducts(r)
+	products, input, validationErr := parseAdminProducts(r, copy)
 	if validationErr != "" {
 		existing, err := h.gameService.LoadGameForDate(r.Context(), date)
 		if err != nil {
 			h.renderError(w, r, err)
 			return
 		}
-		h.render(w, r, pages.Admin(vm.BuildAdminViewFromInputs(date, input, existing != nil && len(existing.Products) > 0, h.gameService.AutoSyncEnabled(), "", validationErr)))
+		h.render(w, r, pages.Admin(vm.BuildAdminViewFromInputs(locale, r.URL.Path, date, input, existing != nil && len(existing.Products) > 0, h.gameService.AutoSyncEnabled(), "", validationErr)))
 		return
 	}
 
 	if err := h.gameService.SaveManualGame(r.Context(), date, products); err != nil {
-		h.render(w, r, pages.Admin(vm.BuildAdminViewFromInputs(date, input, false, h.gameService.AutoSyncEnabled(), "", err.Error())))
+		h.render(w, r, pages.Admin(vm.BuildAdminViewFromInputs(locale, r.URL.Path, date, input, false, h.gameService.AutoSyncEnabled(), "", err.Error())))
 		return
 	}
 
-	view, err := h.buildAdminView(r.Context(), date, "Daily game saved.", "")
+	view, err := h.buildAdminView(r.Context(), locale, r.URL.Path, date, copy.ValidationAdminSaved, "")
 	if err != nil {
 		h.renderError(w, r, err)
 		return
@@ -266,14 +285,15 @@ func (h *Handlers) render(w http.ResponseWriter, r *http.Request, component temp
 
 func (h *Handlers) renderPartialValidation(w http.ResponseWriter, r *http.Request, state game.PlayState, message string) {
 	state.ValidationErr = message
-	page := vm.BuildPlayPageView(state)
+	page := vm.BuildPlayPageView(h.localeFromRequest(r), r.URL.Path, state)
 	page.AutoSyncEnabled = h.gameService.AutoSyncEnabled()
 	h.render(w, r, pages.Play(page))
 }
 
 func (h *Handlers) renderError(w http.ResponseWriter, r *http.Request, err error) {
 	w.WriteHeader(http.StatusInternalServerError)
-	h.render(w, r, pages.Error(err.Error()))
+	locale := h.localeFromRequest(r)
+	h.render(w, r, pages.Error(vm.BaseView{Locale: locale, Copy: i18n.Localize(locale), CurrentPath: r.URL.Path}, err.Error()))
 }
 
 func withGuessValue(state game.PlayState, productID uint, value string) game.PlayState {
@@ -298,14 +318,14 @@ func withGuessValue(state game.PlayState, productID uint, value string) game.Pla
 	return state
 }
 
-func (h *Handlers) buildAdminView(ctx context.Context, date time.Time, saveMessage string, errorMessage string) (vm.AdminView, error) {
+func (h *Handlers) buildAdminView(ctx context.Context, locale i18n.Locale, currentPath string, date time.Time, saveMessage string, errorMessage string) (vm.AdminView, error) {
 	existing, err := h.gameService.LoadGameForDate(ctx, date)
 	if err != nil {
 		return vm.AdminView{}, err
 	}
 
 	if existing == nil || len(existing.Products) == 0 {
-		return vm.BuildAdminViewFromInputs(date, blankAdminProducts(), false, h.gameService.AutoSyncEnabled(), saveMessage, errorMessage), nil
+		return vm.BuildAdminViewFromInputs(locale, currentPath, date, blankAdminProducts(), false, h.gameService.AutoSyncEnabled(), saveMessage, errorMessage), nil
 	}
 
 	products := make([]vm.AdminProductView, 0, len(existing.Products))
@@ -321,7 +341,7 @@ func (h *Handlers) buildAdminView(ctx context.Context, date time.Time, saveMessa
 		})
 	}
 
-	return vm.BuildAdminViewFromInputs(date, products, true, h.gameService.AutoSyncEnabled(), saveMessage, errorMessage), nil
+	return vm.BuildAdminViewFromInputs(locale, currentPath, date, products, true, h.gameService.AutoSyncEnabled(), saveMessage, errorMessage), nil
 }
 
 func (h *Handlers) parseAdminDate(value string) (time.Time, error) {
@@ -337,7 +357,7 @@ func (h *Handlers) parseAdminDate(value string) (time.Time, error) {
 	return date, nil
 }
 
-func parseAdminProducts(r *http.Request) ([]game.ManualProductInput, []vm.AdminProductView, string) {
+func parseAdminProducts(r *http.Request, copy i18n.Copy) ([]game.ManualProductInput, []vm.AdminProductView, string) {
 	products := make([]game.ManualProductInput, 0, 3)
 	input := make([]vm.AdminProductView, 0, 3)
 
@@ -360,15 +380,15 @@ func parseAdminProducts(r *http.Request) ([]game.ManualProductInput, []vm.AdminP
 		})
 
 		if name == "" {
-			return nil, input, fmt.Sprintf("Product %d is missing a name.", i)
+			return nil, input, fmt.Sprintf(copy.ValidationMissingName, i)
 		}
 		if priceText == "" {
-			return nil, input, fmt.Sprintf("Product %d is missing a price.", i)
+			return nil, input, fmt.Sprintf(copy.ValidationMissingPrice, i)
 		}
 
 		price, err := strconv.Atoi(priceText)
 		if err != nil || price < 0 {
-			return nil, input, fmt.Sprintf("Product %d needs a whole króna price.", i)
+			return nil, input, fmt.Sprintf(copy.ValidationPriceWhole, i)
 		}
 
 		products = append(products, game.ManualProductInput{
@@ -394,4 +414,8 @@ func blankAdminProducts() []vm.AdminProductView {
 
 func adminFieldName(field string, index int) string {
 	return fmt.Sprintf("%s_%d", field, index)
+}
+
+func (h *Handlers) localeFromRequest(r *http.Request) i18n.Locale {
+	return i18n.ParseLocale(chi.URLParam(r, "locale"))
 }

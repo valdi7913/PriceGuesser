@@ -1,15 +1,18 @@
 package components
 
-templ Navbar() {
+import vm "PriceGuesser/internal/viewmodel"
+
+templ Navbar(base vm.BaseView) {
 	<nav class="navbar">
 		@Container() {
 			<div class="nav-inner">
-				<a class="site-title" href="/">Price Guesser</a>
+				<a class="site-title" href={ vm.LocalePath(base.Locale, "/") }>{ base.Copy.SiteTitle }</a>
 				<p class="nav-links">
-					<a href="/">Home</a>
-					<a href="/play">Play</a>
-					<a href="/admin">Admin</a>
-					<a href="/about">About</a>
+					<a href={ vm.LocalePath(base.Locale, "/") }>{ base.Copy.NavHome }</a>
+					<a href={ vm.LocalePath(base.Locale, "/play") }>{ base.Copy.NavPlay }</a>
+					<a href={ vm.LocalePath(base.Locale, "/admin") }>{ base.Copy.NavAdmin }</a>
+					<a href={ vm.LocalePath(base.Locale, "/about") }>{ base.Copy.NavAbout }</a>
+					<a class="locale-switch" href={ vm.AlternateLocalePath(base) } lang={ vm.AlternateLocaleLabel(base) }>{ vm.AlternateLocaleLabel(base) }</a>
 				</p>
 			</div>
 		}

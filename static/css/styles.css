@@ -135,6 +135,11 @@ a:focus {
     margin-right: 0.9rem;
 }
 
+.locale-switch {
+    float: right;
+    margin-right: 0;
+}
+
 .notice {
     padding: 0.75rem 0.9rem;
     border-left: 3px solid #bbb;

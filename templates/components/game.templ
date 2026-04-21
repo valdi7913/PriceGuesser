@@ -8,8 +8,10 @@ import (
 
 templ GamePanel(panel vm.PlayPanelView) {
 	<section id="game-panel" class="game-panel">
-		<p><strong>Answered:</strong> { strconv.Itoa(panel.AnsweredCount) } of { strconv.Itoa(panel.TotalCount) }</p>
-		<p><strong>Remaining:</strong> { strconv.Itoa(panel.RemainingCount) }</p>
+		<h2>{ panel.Copy.GameHeading }</h2>
+		<p>{ panel.Copy.GameInstructions }</p>
+		<p><strong>{ panel.Copy.GameAnsweredLabel }:</strong> { vm.Progress(panel.Locale, panel.AnsweredCount, panel.TotalCount) }</p>
+		<p><strong>{ panel.Copy.GameRemainingLabel }:</strong> { strconv.Itoa(panel.RemainingCount) }</p>
 		if panel.ValidationErr != "" {
 			<div class="notice error">{ panel.ValidationErr }</div>
 		}
@@ -19,7 +21,7 @@ templ GamePanel(panel vm.PlayPanelView) {
 				<img class="product-image" src={ panel.Current.ImageURL } alt={ panel.Current.Name }/>
 			}
 			<h3>{ panel.Current.Name }</h3>
-			<p><strong>Product { strconv.Itoa(panel.Current.Order) }</strong></p>
+			<p><strong>{ panel.Copy.GameProductLabel } { strconv.Itoa(panel.Current.Order) }</strong></p>
 			if panel.Current.CategoryPath != "" {
 				<p>{ panel.Current.CategoryPath }</p>
 			}
@@ -27,19 +29,19 @@ templ GamePanel(panel vm.PlayPanelView) {
 				<p>{ panel.Current.Brand }</p>
 			}
 			if panel.Current.OnSale {
-				<p>On sale: -{ strconv.Itoa(panel.Current.DiscountPercent) }%</p>
+				<p>{ panel.Copy.GameOnSaleLabel }: -{ strconv.Itoa(panel.Current.DiscountPercent) }%</p>
 			}
 			if panel.Current.PriceInfo != "" {
 				<p>{ panel.Current.PriceInfo }</p>
 			}
 			if panel.Current.ChargedByWeight && panel.Current.BaseComparisonUnit != "" {
-				<p>Sold by weight, based on { panel.Current.BaseComparisonUnit }</p>
+				<p>{ panel.Copy.GameSoldByWeightLabel } { panel.Current.BaseComparisonUnit }</p>
 			}
 		</article>
-		<form class="guess-form" method="post" action="/play/submit">
+		<form class="guess-form" method="post" action={ vm.LocalePath(panel.Locale, "/play/submit") }>
 			<input type="hidden" name="product_id" value={ strconv.FormatUint(uint64(panel.Current.ID), 10) }/>
 			<label class="guess-field" for={ vm.GuessFieldName(panel.Current.ID) }>
-				<span>Your guess in kr.</span>
+				<span>{ panel.Copy.GameGuessLabel }</span>
 				<input
 					id={ vm.GuessFieldName(panel.Current.ID) }
 					name={ vm.GuessFieldName(panel.Current.ID) }
@@ -49,8 +51,8 @@ templ GamePanel(panel vm.PlayPanelView) {
 					value={ panel.Current.GuessValue }/>
 			</label>
 			<div class="form-footer">
-				<p>Prices are checked against the daily snapshot for { panel.GameDate }.</p>
-				<button type="submit">Continue</button>
+				<p>{ panel.Copy.GameSnapshotText } { panel.GameDate }.</p>
+				<button type="submit">{ panel.Copy.GameContinue }</button>
 			</div>
 		</form>
 	</section>
@@ -58,15 +60,15 @@ templ GamePanel(panel vm.PlayPanelView) {
 
 templ EmptyGamePanel(view vm.PlayPageView) {
 	<section id="game-panel" class="empty-state">
-		<h2>No daily game yet</h2>
-		<p>Nothing is configured for { view.GameDate }.</p>
+		<h2>{ view.Copy.EmptyGameTitle }</h2>
+		<p>{ view.Copy.EmptyGameMissing } { view.GameDate }.</p>
 		if view.AutoSyncEnabled {
-			<p>Auto-sync is enabled, but today&apos;s game has not been generated yet. Try again in a moment.</p>
+			<p>{ view.Copy.EmptyGameAutoSync }</p>
 		} else {
-			<p>Krónan API sync is disabled because no API token is configured. Use the admin page to create three manual products for testing.</p>
+			<p>{ view.Copy.EmptyGameManual }</p>
 		}
-		<p><a href="/admin">Open admin</a></p>
-		<p><a href="/">Back home</a></p>
+		<p><a href={ vm.LocalePath(view.Locale, "/admin") }>{ view.Copy.EmptyGameOpenAdmin }</a></p>
+		<p><a href={ vm.LocalePath(view.Locale, "/") }>{ view.Copy.EmptyGameBackHome }</a></p>
 	</section>
 }
 
@@ -91,12 +93,12 @@ func mustAtoi(value string) int {
 
 templ ResultsPanel(panel vm.ResultsPanelView) {
 	<section class="results-panel">
-		<h2>Results</h2>
-		<p><strong>Total difference:</strong> { vm.FormatISK(panel.TotalDifference) }</p>
-		<p><strong>Exact matches:</strong> { strconv.Itoa(panel.ExactMatches) }</p>
-		<p><strong>Your rank:</strong> { strconv.Itoa(panel.Rank) } of { strconv.Itoa(panel.TotalPlayers) }</p>
+		<h2>{ panel.Copy.ResultsHeading }</h2>
+		<p><strong>{ panel.Copy.ResultsTotalDifference }:</strong> { vm.FormatISK(panel.TotalDifference) }</p>
+		<p><strong>{ panel.Copy.ResultsExactMatches }:</strong> { strconv.Itoa(panel.ExactMatches) }</p>
+		<p><strong>{ panel.Copy.ResultsYourRank }:</strong> { strconv.Itoa(panel.Rank) } { panel.Copy.ResultsOf } { strconv.Itoa(panel.TotalPlayers) }</p>
 
-		<h3>Your answers</h3>
+		<h3>{ panel.Copy.ResultsYourAnswers }</h3>
 		<ol class="product-list">
 			for _, card := range panel.Cards {
 				<li class="product-item">
@@ -105,23 +107,23 @@ templ ResultsPanel(panel vm.ResultsPanelView) {
 							<img class="product-image" src={ card.ImageURL } alt={ card.Name }/>
 						}
 						<h3>{ card.Name }</h3>
-						<p><strong>Your guess:</strong> { vm.FormatISK(mustAtoi(card.GuessValue)) }</p>
-						<p><strong>Actual price:</strong> { vm.FormatISK(card.ActualPrice) }</p>
-						<p class={ resultClass(card.IsExact) }>{ vm.FormatDiff(card.Difference) }</p>
+						<p><strong>{ panel.Copy.ResultsYourGuess }:</strong> { vm.FormatISK(mustAtoi(card.GuessValue)) }</p>
+						<p><strong>{ panel.Copy.ResultsActualPrice }:</strong> { vm.FormatISK(card.ActualPrice) }</p>
+						<p class={ resultClass(card.IsExact) }>{ vm.FormatDiffFor(panel.Locale, card.Difference) }</p>
 					</article>
 				</li>
 			}
 		</ol>
 
-		<h3>Leaderboard</h3>
+		<h3>{ panel.Copy.ResultsLeaderboard }</h3>
 		<ol class="leaderboard-list">
 			for _, row := range panel.Leaderboard {
 				<li class={ leaderboardClass(row.IsCurrent) }>
 					<strong>#{ strconv.Itoa(row.Rank) }</strong>
 					<span>{ vm.FormatISK(row.TotalDifference) }</span>
-					<span>{ strconv.Itoa(row.ExactMatches) } exact</span>
+					<span>{ strconv.Itoa(row.ExactMatches) } { panel.Copy.ResultsExactSuffix }</span>
 					if row.IsCurrent {
-						<span>(you)</span>
+						<span>({ panel.Copy.ResultsYouMarker })</span>
 					}
 				</li>
 			}

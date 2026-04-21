@@ -1,15 +1,18 @@
 package pages
 
-import "PriceGuesser/templates/components"
+import (
+	vm "PriceGuesser/internal/viewmodel"
+	"PriceGuesser/templates/components"
+)
 
-templ Error(message string) {
-	@components.Layout("Error") {
+templ Error(base vm.BaseView, message string) {
+	@components.Layout(base, base.Copy.ErrorTitle) {
 		@components.Container() {
-			<section class="panel error-panel">
-				<p class="eyebrow">Application error</p>
-				<h1>The game is unavailable right now</h1>
+			<section class="error-panel">
+				<p>{ base.Copy.ErrorIntro }</p>
+				<h1>{ base.Copy.ErrorTitle }</h1>
 				<p>{ message }</p>
-				<a class="primary-button" href="/">Back home</a>
+				<a href={ vm.LocalePath(base.Locale, "/") }>{ base.Copy.ErrorBack }</a>
 			</section>
 		}
 	}

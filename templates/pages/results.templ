@@ -6,10 +6,10 @@ import (
 )
 
 templ Results(view vm.ResultsPageView) {
-	@components.Layout("Results") {
+	@components.Layout(view.BaseView, view.Copy.ResultsHeading) {
 		@components.Container() {
-			<h1>Results for { view.GameDate }</h1>
-			<p>Your attempt is finished. This page compares your score against other submitted attempts for the same day.</p>
+			<h1>{ view.Copy.ResultsTitlePrefix } { view.GameDate }</h1>
+			<p>{ view.Copy.ResultsIntro }</p>
 			@components.ResultsPanel(view.Panel)
 		}
 	}

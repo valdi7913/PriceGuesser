@@ -6,20 +6,20 @@ import (
 )
 
 templ Index(view vm.HomeView) {
-	@components.Layout("Kronan Price Guesser") {
+	@components.Layout(view.BaseView, view.Copy.SiteTitle) {
 		@components.Container() {
-			<h1>Guess today&apos;s three Krónan prices.</h1>
-			<p>One session, one submission, three products. The game snapshot is fixed for the day and scored against the stored prices in PostgreSQL.</p>
-			<p><strong>Date:</strong> { view.GameDate }</p>
+			<h1>{ view.Copy.HomeTitle }</h1>
+			<p>{ view.Copy.HomeIntro }</p>
+			<p><strong>{ view.Copy.HomeDateLabel }:</strong> { view.GameDate }</p>
 			if view.HasGame {
-				<p>The daily game is ready.</p>
-				<p><a href="/play">Play today&apos;s game</a></p>
+				<p>{ view.Copy.HomeGameReady }</p>
+				<p><a href={ vm.LocalePath(view.Locale, "/play") }>{ view.Copy.HomePlayLink }</a></p>
 			} else if view.AutoSyncEnabled {
-				<p>Automatic sync is enabled, but no lineup has been stored yet.</p>
-				<p><a href="/play">Open the game page</a></p>
+				<p>{ view.Copy.HomeAutoSyncWaiting }</p>
+				<p><a href={ vm.LocalePath(view.Locale, "/play") }>{ view.Copy.HomeOpenGameLink }</a></p>
 			} else {
-				<p>Automatic sync is disabled. Create a manual lineup in the admin page for testing.</p>
-				<p><a href="/admin">Open admin</a></p>
+				<p>{ view.Copy.HomeManualMode }</p>
+				<p><a href={ vm.LocalePath(view.Locale, "/admin") }>{ view.Copy.HomeOpenAdminLink }</a></p>
 			}
 		}
 	}

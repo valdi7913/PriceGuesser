@@ -6,16 +6,16 @@ import (
 )
 
 templ About(view vm.AboutView) {
-	@components.Layout("Kronan Price Guesser") {
+	@components.Layout(view.BaseView, view.Copy.NavAbout) {
 		@components.Container() {
-			<h1>About</h1>
-			<p>The daily game for { view.GameDate } is served from Go with `templ`, HTMX, PostgreSQL, and plain CSS.</p>
-			<h2>Daily import</h2>
-			<p>A cron job can pull three random products from Krónan and store a stable snapshot for the day.</p>
-			<h2>Session model</h2>
-			<p>The browser stores only an opaque session cookie. Attempts, guesses, and results are server-side.</p>
-			<h2>Frontend</h2>
-			<p>The site is intentionally server-rendered and minimal.</p>
+			<h1>{ view.Copy.AboutTitle }</h1>
+			<p>{ view.Intro }</p>
+			<h2>{ view.Copy.AboutImportTitle }</h2>
+			<p>{ view.Copy.AboutImportBody }</p>
+			<h2>{ view.Copy.AboutSessionTitle }</h2>
+			<p>{ view.Copy.AboutSessionBody }</p>
+			<h2>{ view.Copy.AboutFrontend }</h2>
+			<p>{ view.Copy.AboutFrontendBody }</p>
 		}
 	}
 }
