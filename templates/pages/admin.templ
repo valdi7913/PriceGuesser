@@ -10,18 +10,14 @@ import (
 templ Admin(view vm.AdminView) {
 	@components.Layout("Admin") {
 		@components.Container() {
-			<section class="page-header">
-				<div>
-					<p class="eyebrow">Admin</p>
-					<h1>Manual daily game editor</h1>
-				</div>
-				if view.AutoSyncEnabled {
-					<p class="page-copy">API sync is enabled. Saving here will replace the selected day&apos;s products and reset any guesses already stored for that date.</p>
-				} else {
-					<p class="page-copy">API sync is disabled right now. Use this page to create manual products for local testing.</p>
-				}
-			</section>
-			<section class="panel admin-panel">
+			<h1>Admin</h1>
+			<p>Manual daily game editor.</p>
+			if view.AutoSyncEnabled {
+				<p>Automatic API sync is enabled. Saving here replaces the selected day&apos;s products and clears existing attempts for that date.</p>
+			} else {
+				<p>Automatic API sync is disabled. Use this page to create manual products for local testing.</p>
+			}
+			<section class="admin-panel">
 				if view.ErrorMessage != "" {
 					<div class="notice error">{ view.ErrorMessage }</div>
 				}
@@ -34,14 +30,12 @@ templ Admin(view vm.AdminView) {
 						<input id="game_date" name="game_date" type="date" value={ view.TargetDate }/>
 					</label>
 					if view.HasExistingGame {
-						<p class="admin-note">A game already exists for this date. Saving will replace it and clear previous attempts.</p>
+						<p><strong>Note:</strong> a game already exists for this date. Saving will replace it and clear previous attempts.</p>
 					}
-					<div class="admin-grid">
+					<div class="admin-list">
 						for _, product := range view.Products {
-							<section class="admin-card">
-								<div class="admin-card-header">
-									<p class="eyebrow">Product { strconv.Itoa(product.Index) }</p>
-								</div>
+							<fieldset class="admin-card">
+								<legend>Product { strconv.Itoa(product.Index) }</legend>
 								<label>
 									<span>Name</span>
 									<input name={ adminFieldName("name", product.Index) } type="text" value={ product.Name } placeholder="Coke Zero 2L"/>
@@ -66,12 +60,12 @@ templ Admin(view vm.AdminView) {
 									<span>Price in kr.</span>
 									<input name={ adminFieldName("price", product.Index) } type="number" min="0" step="1" value={ product.Price } placeholder="499"/>
 								</label>
-							</section>
+							</fieldset>
 						}
 					</div>
 					<div class="form-footer">
 						<p>The saved products become that day&apos;s official game snapshot.</p>
-						<button class="primary-button" type="submit">Save daily game</button>
+						<button type="submit">Save daily game</button>
 					</div>
 				</form>
 			</section>

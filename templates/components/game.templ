@@ -7,114 +7,66 @@ import (
 )
 
 templ GamePanel(panel vm.PlayPanelView) {
-	<section id="game-panel" class="panel game-panel">
-		<div class="panel-heading">
-			<div>
-				<p class="eyebrow">Daily lineup</p>
-				<h2>Guess today&apos;s Krónan prices</h2>
-			</div>
-			if panel.Submitted {
-				<div class="score-block">
-					<span>Total difference</span>
-					<strong>{ vm.FormatISK(panel.TotalDifference) }</strong>
-				</div>
-			} else {
-				<p class="panel-copy">One submit per session. Closest combined total wins.</p>
-			}
-		</div>
+	<section id="game-panel" class="game-panel">
+		<p><strong>Answered:</strong> { strconv.Itoa(panel.AnsweredCount) } of { strconv.Itoa(panel.TotalCount) }</p>
+		<p><strong>Remaining:</strong> { strconv.Itoa(panel.RemainingCount) }</p>
 		if panel.ValidationErr != "" {
 			<div class="notice error">{ panel.ValidationErr }</div>
 		}
-		if panel.Submitted {
-			<div class="notice success">
-				<span>{ vm.FormatISK(panel.TotalDifference) }</span>
-				<span>{ panel.ExactMatches } exact matches</span>
-			</div>
-		}
-		<form
-			class="guess-form"
-			hx-post="/play/submit"
-			hx-target="#game-panel"
-			hx-swap="outerHTML"
-		>
-			<div class="card-grid">
-				for _, card := range panel.Cards {
-					<article class="product-card">
-						<div class="product-media">
-							if card.ImageURL != "" {
-								<img src={ card.ImageURL } alt={ card.Name }/>
-							} else {
-								<div class="image-fallback">{ card.Name[:1] }</div>
-							}
-							<div class="product-order">#{ card.Order }</div>
-							if card.OnSale {
-								<div class="sale-chip">-{ strconv.Itoa(card.DiscountPercent) }%</div>
-							}
-						</div>
-						<div class="product-copy">
-							<p class="eyebrow">{ card.CategoryPath }</p>
-							<h3>{ card.Name }</h3>
-							if card.Brand != "" {
-								<p class="muted">{ card.Brand }</p>
-							}
-							if card.PriceInfo != "" {
-								<p class="detail-line">{ card.PriceInfo }</p>
-							}
-							if card.ChargedByWeight && card.BaseComparisonUnit != "" {
-								<p class="detail-line">Sold by weight, based on { card.BaseComparisonUnit }</p>
-							}
-						</div>
-						if panel.Submitted {
-							<div class="result-block">
-								<div class="result-row">
-									<span>Your guess</span>
-									<strong>{ vm.FormatISK(mustAtoi(card.GuessValue)) }</strong>
-								</div>
-								<div class="result-row">
-									<span>Actual price</span>
-									<strong>{ vm.FormatISK(card.ActualPrice) }</strong>
-								</div>
-								<div class={ resultClass(card.IsExact) }>{ vm.FormatDiff(card.Difference) }</div>
-							</div>
-						} else {
-							<label class="guess-field" for={ vm.GuessFieldName(card.ID) }>
-								<span>Your guess in kr.</span>
-								<input
-									id={ vm.GuessFieldName(card.ID) }
-									name={ vm.GuessFieldName(card.ID) }
-									type="number"
-									min="0"
-									step="1"
-									placeholder="1499"
-									value={ card.GuessValue }/>
-							</label>
-						}
-					</article>
-				}
-			</div>
-			if !panel.Submitted {
-				<div class="form-footer">
-					<p>Prices are checked against the daily imported snapshot for { panel.GameDate }.</p>
-					<button class="primary-button" type="submit">Lock in my guesses</button>
-				</div>
+
+		<article class="product-item current-product">
+			if panel.Current.ImageURL != "" {
+				<img class="product-image" src={ panel.Current.ImageURL } alt={ panel.Current.Name }/>
 			}
+			<h3>{ panel.Current.Name }</h3>
+			<p><strong>Product { strconv.Itoa(panel.Current.Order) }</strong></p>
+			if panel.Current.CategoryPath != "" {
+				<p>{ panel.Current.CategoryPath }</p>
+			}
+			if panel.Current.Brand != "" {
+				<p>{ panel.Current.Brand }</p>
+			}
+			if panel.Current.OnSale {
+				<p>On sale: -{ strconv.Itoa(panel.Current.DiscountPercent) }%</p>
+			}
+			if panel.Current.PriceInfo != "" {
+				<p>{ panel.Current.PriceInfo }</p>
+			}
+			if panel.Current.ChargedByWeight && panel.Current.BaseComparisonUnit != "" {
+				<p>Sold by weight, based on { panel.Current.BaseComparisonUnit }</p>
+			}
+		</article>
+		<form class="guess-form" method="post" action="/play/submit">
+			<input type="hidden" name="product_id" value={ strconv.FormatUint(uint64(panel.Current.ID), 10) }/>
+			<label class="guess-field" for={ vm.GuessFieldName(panel.Current.ID) }>
+				<span>Your guess in kr.</span>
+				<input
+					id={ vm.GuessFieldName(panel.Current.ID) }
+					name={ vm.GuessFieldName(panel.Current.ID) }
+					type="number"
+					min="0"
+					step="1"
+					value={ panel.Current.GuessValue }/>
+			</label>
+			<div class="form-footer">
+				<p>Prices are checked against the daily snapshot for { panel.GameDate }.</p>
+				<button type="submit">Continue</button>
+			</div>
 		</form>
 	</section>
 }
 
 templ EmptyGamePanel(view vm.PlayPageView) {
-	<section id="game-panel" class="panel empty-state">
-		<p class="eyebrow">No daily game yet</p>
-		<h2>Nothing is configured for { view.GameDate }</h2>
+	<section id="game-panel" class="empty-state">
+		<h2>No daily game yet</h2>
+		<p>Nothing is configured for { view.GameDate }.</p>
 		if view.AutoSyncEnabled {
 			<p>Auto-sync is enabled, but today&apos;s game has not been generated yet. Try again in a moment.</p>
 		} else {
 			<p>Krónan API sync is disabled because no API token is configured. Use the admin page to create three manual products for testing.</p>
 		}
-		<div class="hero-actions">
-			<a class="primary-button" href="/admin">Open admin</a>
-			<a class="secondary-button" href="/">Back home</a>
-		</div>
+		<p><a href="/admin">Open admin</a></p>
+		<p><a href="/">Back home</a></p>
 	</section>
 }
 
@@ -135,4 +87,51 @@ func mustAtoi(value string) int {
 		return 0
 	}
 	return number
+}
+
+templ ResultsPanel(panel vm.ResultsPanelView) {
+	<section class="results-panel">
+		<h2>Results</h2>
+		<p><strong>Total difference:</strong> { vm.FormatISK(panel.TotalDifference) }</p>
+		<p><strong>Exact matches:</strong> { strconv.Itoa(panel.ExactMatches) }</p>
+		<p><strong>Your rank:</strong> { strconv.Itoa(panel.Rank) } of { strconv.Itoa(panel.TotalPlayers) }</p>
+
+		<h3>Your answers</h3>
+		<ol class="product-list">
+			for _, card := range panel.Cards {
+				<li class="product-item">
+					<article>
+						if card.ImageURL != "" {
+							<img class="product-image" src={ card.ImageURL } alt={ card.Name }/>
+						}
+						<h3>{ card.Name }</h3>
+						<p><strong>Your guess:</strong> { vm.FormatISK(mustAtoi(card.GuessValue)) }</p>
+						<p><strong>Actual price:</strong> { vm.FormatISK(card.ActualPrice) }</p>
+						<p class={ resultClass(card.IsExact) }>{ vm.FormatDiff(card.Difference) }</p>
+					</article>
+				</li>
+			}
+		</ol>
+
+		<h3>Leaderboard</h3>
+		<ol class="leaderboard-list">
+			for _, row := range panel.Leaderboard {
+				<li class={ leaderboardClass(row.IsCurrent) }>
+					<strong>#{ strconv.Itoa(row.Rank) }</strong>
+					<span>{ vm.FormatISK(row.TotalDifference) }</span>
+					<span>{ strconv.Itoa(row.ExactMatches) } exact</span>
+					if row.IsCurrent {
+						<span>(you)</span>
+					}
+				</li>
+			}
+		</ol>
+	</section>
+}
+
+func leaderboardClass(isCurrent bool) string {
+	if isCurrent {
+		return "leaderboard-row leaderboard-current"
+	}
+	return "leaderboard-row"
 }

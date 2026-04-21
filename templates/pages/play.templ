@@ -8,17 +8,7 @@ import (
 templ Play(view vm.PlayPageView) {
 	@components.Layout("Play") {
 		@components.Container() {
-			<section class="page-header">
-				<div>
-					<p class="eyebrow">Live game</p>
-					<h1>Price challenge for { view.GameDate }</h1>
-				</div>
-				if view.HasGame {
-					<p class="page-copy">Each browser gets one persistent session cookie. The game state, guesses, and scoring live in the database.</p>
-				} else {
-					<p class="page-copy">There is no daily game stored for this date yet.</p>
-				}
-			</section>
+			<h1>Price challenge for { view.GameDate }</h1>
 			if view.HasGame {
 				@components.GamePanel(view.Panel)
 			} else {

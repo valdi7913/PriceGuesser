@@ -19,6 +19,7 @@ import (
 
 var ErrAlreadySubmitted = errors.New("game already submitted")
 var ErrGameNotConfigured = errors.New("daily game is not configured")
+var ErrResultsNotReady = errors.New("results are not ready")
 
 type Service struct {
 	db               *gorm.DB
@@ -33,6 +34,24 @@ type PlayState struct {
 	Attempt       models.GameAttempt
 	GuessByID     map[uint]models.GameGuess
 	ValidationErr string
+}
+
+type ResultsState struct {
+	GameDate     time.Time
+	Products     []models.DailyGameProduct
+	Attempt      models.GameAttempt
+	GuessByID    map[uint]models.GameGuess
+	Rank         int
+	TotalPlayers int
+	Leaderboard  []LeaderboardEntry
+}
+
+type LeaderboardEntry struct {
+	AttemptID       uint
+	Rank            int
+	TotalDifference int
+	ExactMatches    int
+	IsCurrent       bool
 }
 
 type ManualProductInput struct {
@@ -137,13 +156,14 @@ func (s *Service) CurrentPlayState(ctx context.Context, sessionID string) (PlayS
 	}, nil
 }
 
-func (s *Service) SubmitGuesses(ctx context.Context, sessionID string, guesses map[uint]int) (PlayState, error) {
+func (s *Service) SaveGuess(ctx context.Context, sessionID string, productID uint, guessPrice int) (PlayState, bool, error) {
 	game, err := s.ensureGameForDate(ctx, s.today())
 	if err != nil {
-		return PlayState{}, err
+		return PlayState{}, false, err
 	}
 
 	var state PlayState
+	var completed bool
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var attempt models.GameAttempt
 		if err := tx.Preload("Guesses").
@@ -157,56 +177,44 @@ func (s *Service) SubmitGuesses(ctx context.Context, sessionID string, guesses m
 			return ErrAlreadySubmitted
 		}
 
-		if len(guesses) != len(game.Products) {
-			return errors.New("missing guesses for one or more products")
+		if guessPrice < 0 {
+			return errors.New("guesses must be zero or greater")
 		}
 
-		records := make([]models.GameGuess, 0, len(game.Products))
-		totalDifference := 0
-		exactMatches := 0
-
-		for _, product := range game.Products {
-			guessPrice, ok := guesses[product.ID]
-			if !ok {
-				return fmt.Errorf("missing guess for product %d", product.ID)
-			}
-			if guessPrice < 0 {
-				return errors.New("guesses must be zero or greater")
-			}
-
-			difference := absInt(product.EffectivePrice - guessPrice)
-			isExact := difference == 0
-			if isExact {
-				exactMatches++
-			}
-			totalDifference += difference
-
-			records = append(records, models.GameGuess{
-				GameAttemptID:      attempt.ID,
-				DailyGameProductID: product.ID,
-				GuessPrice:         guessPrice,
-				ActualPrice:        product.EffectivePrice,
-				Difference:         difference,
-				IsExact:            isExact,
-			})
+		expectedProduct, found := nextUnguessedProduct(game.Products, attempt.Guesses)
+		if !found {
+			return ErrAlreadySubmitted
+		}
+		if expectedProduct.ID != productID {
+			return errors.New("submitted guess did not match the next expected product")
 		}
 
-		now := time.Now().UTC()
-		if err := tx.Create(&records).Error; err != nil {
-			return fmt.Errorf("create guesses: %w", err)
+		record := models.GameGuess{
+			GameAttemptID:      attempt.ID,
+			DailyGameProductID: productID,
+			GuessPrice:         guessPrice,
 		}
-
-		if err := tx.Model(&attempt).Updates(map[string]any{
-			"submitted_at":     &now,
-			"total_difference": totalDifference,
-			"exact_matches":    exactMatches,
-		}).Error; err != nil {
-			return fmt.Errorf("update attempt: %w", err)
+		if err := tx.Clauses(clause.OnConflict{
+			Columns:   []clause.Column{{Name: "game_attempt_id"}, {Name: "daily_game_product_id"}},
+			DoUpdates: clause.Assignments(map[string]any{"guess_price": guessPrice}),
+		}).Create(&record).Error; err != nil {
+			return fmt.Errorf("save guess: %w", err)
 		}
 
 		reloaded, err := s.loadAttempt(tx, sessionID, game.ID)
 		if err != nil {
 			return err
+		}
+
+		if len(reloaded.Guesses) == len(game.Products) {
+			if err := s.finalizeAttempt(tx, &reloaded, game.Products); err != nil {
+				return err
+			}
+			reloaded, err = s.loadAttempt(tx, sessionID, game.ID)
+			if err != nil {
+				return err
+			}
+			completed = true
 		}
 
 		guessByID := make(map[uint]models.GameGuess, len(reloaded.Guesses))
@@ -225,12 +233,112 @@ func (s *Service) SubmitGuesses(ctx context.Context, sessionID string, guesses m
 	})
 	if err != nil {
 		if errors.Is(err, ErrAlreadySubmitted) {
-			return s.CurrentPlayState(ctx, sessionID)
+			current, currentErr := s.CurrentPlayState(ctx, sessionID)
+			if currentErr != nil {
+				return PlayState{}, false, currentErr
+			}
+			return current, current.Attempt.SubmittedAt != nil, nil
 		}
-		return PlayState{}, err
+		return PlayState{}, false, err
 	}
 
-	return state, nil
+	return state, completed, nil
+}
+
+func (s *Service) Results(ctx context.Context, sessionID string) (ResultsState, error) {
+	game, err := s.ensureGameForDate(ctx, s.today())
+	if err != nil {
+		return ResultsState{}, err
+	}
+
+	attempt, err := s.ensureAttempt(ctx, sessionID, game.ID)
+	if err != nil {
+		return ResultsState{}, err
+	}
+	if attempt.SubmittedAt == nil {
+		return ResultsState{}, ErrResultsNotReady
+	}
+
+	guessByID := make(map[uint]models.GameGuess, len(attempt.Guesses))
+	for _, guess := range attempt.Guesses {
+		guessByID[guess.DailyGameProductID] = guess
+	}
+
+	totalPlayers, rank, err := s.attemptStanding(ctx, attempt)
+	if err != nil {
+		return ResultsState{}, err
+	}
+
+	leaderboardAttempts, err := s.leaderboardAttempts(ctx, game.ID)
+	if err != nil {
+		return ResultsState{}, err
+	}
+
+	entries := make([]LeaderboardEntry, 0, len(leaderboardAttempts))
+	for index, leaderboardAttempt := range leaderboardAttempts {
+		entries = append(entries, LeaderboardEntry{
+			AttemptID:       leaderboardAttempt.ID,
+			Rank:            index + 1,
+			TotalDifference: leaderboardAttempt.TotalDifference,
+			ExactMatches:    leaderboardAttempt.ExactMatches,
+			IsCurrent:       leaderboardAttempt.ID == attempt.ID,
+		})
+	}
+
+	return ResultsState{
+		GameDate:     game.GameDate,
+		Products:     game.Products,
+		Attempt:      attempt,
+		GuessByID:    guessByID,
+		Rank:         rank,
+		TotalPlayers: totalPlayers,
+		Leaderboard:  entries,
+	}, nil
+}
+
+func (s *Service) finalizeAttempt(tx *gorm.DB, attempt *models.GameAttempt, products []models.DailyGameProduct) error {
+	guessByProduct := make(map[uint]models.GameGuess, len(attempt.Guesses))
+	for _, guess := range attempt.Guesses {
+		guessByProduct[guess.DailyGameProductID] = guess
+	}
+
+	totalDifference := 0
+	exactMatches := 0
+
+	for _, product := range products {
+		guess, ok := guessByProduct[product.ID]
+		if !ok {
+			return fmt.Errorf("missing guess for product %d", product.ID)
+		}
+
+		difference := absInt(product.EffectivePrice - guess.GuessPrice)
+		isExact := difference == 0
+		if isExact {
+			exactMatches++
+		}
+		totalDifference += difference
+
+		if err := tx.Model(&models.GameGuess{}).
+			Where("id = ?", guess.ID).
+			Updates(map[string]any{
+				"actual_price": product.EffectivePrice,
+				"difference":   difference,
+				"is_exact":     isExact,
+			}).Error; err != nil {
+			return fmt.Errorf("finalize guess: %w", err)
+		}
+	}
+
+	now := time.Now().UTC()
+	if err := tx.Model(&attempt).Updates(map[string]any{
+		"submitted_at":     &now,
+		"total_difference": totalDifference,
+		"exact_matches":    exactMatches,
+	}).Error; err != nil {
+		return fmt.Errorf("update attempt: %w", err)
+	}
+
+	return nil
 }
 
 func (s *Service) ensureGameForDate(ctx context.Context, date time.Time) (*models.DailyGame, error) {
@@ -392,6 +500,51 @@ func (s *Service) upsertSession(ctx context.Context, sessionID string) error {
 	}).Create(&record).Error
 }
 
+func (s *Service) attemptStanding(ctx context.Context, attempt models.GameAttempt) (int, int, error) {
+	var total int64
+	if err := s.db.WithContext(ctx).
+		Model(&models.GameAttempt{}).
+		Where("daily_game_id = ? AND submitted_at IS NOT NULL", attempt.DailyGameID).
+		Count(&total).Error; err != nil {
+		return 0, 0, fmt.Errorf("count attempts: %w", err)
+	}
+
+	var better int64
+	if err := s.db.WithContext(ctx).
+		Model(&models.GameAttempt{}).
+		Where("daily_game_id = ? AND submitted_at IS NOT NULL", attempt.DailyGameID).
+		Where("(total_difference < ?) OR "+
+			"(total_difference = ? AND exact_matches > ?) OR "+
+			"(total_difference = ? AND exact_matches = ? AND submitted_at < ?) OR "+
+			"(total_difference = ? AND exact_matches = ? AND submitted_at = ? AND id < ?)",
+			attempt.TotalDifference,
+			attempt.TotalDifference, attempt.ExactMatches,
+			attempt.TotalDifference, attempt.ExactMatches, attempt.SubmittedAt,
+			attempt.TotalDifference, attempt.ExactMatches, attempt.SubmittedAt, attempt.ID,
+		).
+		Count(&better).Error; err != nil {
+		return 0, 0, fmt.Errorf("count better attempts: %w", err)
+	}
+
+	return int(total), int(better) + 1, nil
+}
+
+func (s *Service) leaderboardAttempts(ctx context.Context, gameID uint) ([]models.GameAttempt, error) {
+	var attempts []models.GameAttempt
+	if err := s.db.WithContext(ctx).
+		Where("daily_game_id = ? AND submitted_at IS NOT NULL", gameID).
+		Order("total_difference ASC").
+		Order("exact_matches DESC").
+		Order("submitted_at ASC").
+		Order("id ASC").
+		Limit(10).
+		Find(&attempts).Error; err != nil {
+		return nil, fmt.Errorf("load leaderboard: %w", err)
+	}
+
+	return attempts, nil
+}
+
 func (s *Service) today() time.Time {
 	now := time.Now().In(s.location)
 	return time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, s.location)
@@ -486,6 +639,22 @@ func seedForDate(date time.Time) int64 {
 	hasher := fnv.New64a()
 	_, _ = hasher.Write([]byte(date.Format("2006-01-02")))
 	return int64(hasher.Sum64())
+}
+
+func nextUnguessedProduct(products []models.DailyGameProduct, guesses []models.GameGuess) (models.DailyGameProduct, bool) {
+	guessed := make(map[uint]struct{}, len(guesses))
+	for _, guess := range guesses {
+		guessed[guess.DailyGameProductID] = struct{}{}
+	}
+
+	for _, product := range products {
+		if _, ok := guessed[product.ID]; ok {
+			continue
+		}
+		return product, true
+	}
+
+	return models.DailyGameProduct{}, false
 }
 
 func effectivePrice(price, discountedPrice int, onSale bool) int {

@@ -8,27 +8,14 @@ import (
 templ About(view vm.AboutView) {
 	@components.Layout("Kronan Price Guesser") {
 		@components.Container() {
-			<section class="page-header">
-				<div>
-					<p class="eyebrow">Architecture</p>
-					<h1>Go backend, `templ` views, HTMX interactions</h1>
-				</div>
-				<p class="page-copy">The daily game for { view.GameDate } is generated from Krónan&apos;s public API, stored in Postgres through Gorm, and served with server-rendered HTML.</p>
-			</section>
-			<section class="info-grid">
-				<article class="panel info-card">
-					<h2>Daily import</h2>
-					<p>A cron job pulls three random products from the Krónan catalog once per day and writes a stable snapshot to the database.</p>
-				</article>
-				<article class="panel info-card">
-					<h2>Session model</h2>
-					<p>The browser only stores an opaque session cookie. Attempts, guesses, and results are tracked server-side.</p>
-				</article>
-				<article class="panel info-card">
-					<h2>Frontend stack</h2>
-					<p>The UI is rendered with `templ`, enhanced with HTMX for partial swaps, and styled with plain CSS only.</p>
-				</article>
-			</section>
+			<h1>About</h1>
+			<p>The daily game for { view.GameDate } is served from Go with `templ`, HTMX, PostgreSQL, and plain CSS.</p>
+			<h2>Daily import</h2>
+			<p>A cron job can pull three random products from Krónan and store a stable snapshot for the day.</p>
+			<h2>Session model</h2>
+			<p>The browser stores only an opaque session cookie. Attempts, guesses, and results are server-side.</p>
+			<h2>Frontend</h2>
+			<p>The site is intentionally server-rendered and minimal.</p>
 		}
 	}
 }

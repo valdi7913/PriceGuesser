@@ -8,36 +8,19 @@ import (
 templ Index(view vm.HomeView) {
 	@components.Layout("Kronan Price Guesser") {
 		@components.Container() {
-			<section class="hero">
-				<div class="hero-copy">
-					<p class="eyebrow">Built for Krónan&apos;s new public API</p>
-					<h1>Three products. One daily shot. No cart, just price instinct.</h1>
-					if view.HasGame {
-						<p class="hero-text">The backend imports or stores a fresh trio every day, keeps the snapshot in Postgres, and scores each browser session against the exact ISK price.</p>
-					} else if view.AutoSyncEnabled {
-						<p class="hero-text">Auto-sync is enabled, but there is no daily lineup stored yet. Once the first sync succeeds, the game becomes playable.</p>
-					} else {
-						<p class="hero-text">Krónan sync is currently disabled, so use the admin page to create a manual three-product lineup for local testing.</p>
-					}
-					<div class="hero-actions">
-						if view.HasGame {
-							<a class="primary-button" href="/play">Play today&apos;s game</a>
-						} else {
-							<a class="primary-button" href="/admin">Create today&apos;s game</a>
-						}
-						<a class="secondary-button" href="/about">How it works</a>
-					</div>
-				</div>
-				<div class="hero-card panel">
-					<p class="eyebrow">Today&apos;s challenge</p>
-					<h2>{ view.GameDate }</h2>
-					if view.HasGame {
-						<p>A 3-product lineup is ready and stays fixed for the whole day.</p>
-					} else {
-						<p>No lineup is stored for today yet.</p>
-					}
-				</div>
-			</section>
+			<h1>Guess today&apos;s three Krónan prices.</h1>
+			<p>One session, one submission, three products. The game snapshot is fixed for the day and scored against the stored prices in PostgreSQL.</p>
+			<p><strong>Date:</strong> { view.GameDate }</p>
+			if view.HasGame {
+				<p>The daily game is ready.</p>
+				<p><a href="/play">Play today&apos;s game</a></p>
+			} else if view.AutoSyncEnabled {
+				<p>Automatic sync is enabled, but no lineup has been stored yet.</p>
+				<p><a href="/play">Open the game page</a></p>
+			} else {
+				<p>Automatic sync is disabled. Create a manual lineup in the admin page for testing.</p>
+				<p><a href="/admin">Open admin</a></p>
+			}
 		}
 	}
 }

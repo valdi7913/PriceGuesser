@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"PriceGuesser/internal/game"
+	"PriceGuesser/internal/models"
 
 	"golang.org/x/text/language"
 	"golang.org/x/text/message"
@@ -31,12 +32,27 @@ type PlayPageView struct {
 }
 
 type PlayPanelView struct {
+	GameDate       string
+	AnsweredCount  int
+	RemainingCount int
+	TotalCount     int
+	Current        PlayCardView
+	ValidationErr  string
+}
+
+type ResultsPageView struct {
+	GameDate string
+	Panel    ResultsPanelView
+}
+
+type ResultsPanelView struct {
 	GameDate        string
-	Submitted       bool
 	TotalDifference int
 	ExactMatches    int
-	ValidationErr   string
-	Cards           []PlayCardView
+	Rank            int
+	TotalPlayers    int
+	Cards           []ResultsCardView
+	Leaderboard     []LeaderboardRowView
 }
 
 type PlayCardView struct {
@@ -53,9 +69,20 @@ type PlayCardView struct {
 	OnSale             bool
 	DiscountPercent    int
 	GuessValue         string
-	ActualPrice        int
-	Difference         int
-	IsExact            bool
+}
+
+type ResultsCardView struct {
+	PlayCardView
+	ActualPrice int
+	Difference  int
+	IsExact     bool
+}
+
+type LeaderboardRowView struct {
+	Rank            int
+	TotalDifference int
+	ExactMatches    int
+	IsCurrent       bool
 }
 
 type AdminView struct {
@@ -106,59 +133,57 @@ func BuildEmptyPlayPageView(date time.Time, autoSyncEnabled bool) PlayPageView {
 }
 
 func BuildPlayPanelView(state game.PlayState) PlayPanelView {
-	cards := make([]PlayCardView, 0, len(state.Products))
-	for _, product := range state.Products {
-		card := PlayCardView{
-			ID:                 product.ID,
-			Order:              product.DisplayOrder,
-			Name:               product.Name,
-			Brand:              product.Brand,
-			CategoryPath:       product.CategoryPath,
-			ImageURL:           firstNonEmpty(product.ImageURL, product.ThumbnailURL),
-			PriceInfo:          product.PriceInfo,
-			BaseComparisonUnit: product.BaseComparisonUnit,
-			ChargedByWeight:    product.ChargedByWeight,
-			OnSale:             product.OnSale,
-			DiscountPercent:    product.DiscountPercent,
-		}
-
-		if product.PricePerKilo != nil {
-			card.PricePerKilo = FormatISK(*product.PricePerKilo)
-		}
-
-		if guess, ok := state.GuessByID[product.ID]; ok {
-			card.GuessValue = strconv.Itoa(guess.GuessPrice)
-			card.ActualPrice = guess.ActualPrice
-			card.Difference = guess.Difference
-			card.IsExact = guess.IsExact
-		}
-
-		cards = append(cards, card)
-	}
+	current, answeredCount := currentPlayCard(state.Products, state.GuessByID)
 
 	return PlayPanelView{
+		GameDate:       humanDate(state.GameDate),
+		AnsweredCount:  answeredCount,
+		RemainingCount: len(state.Products) - answeredCount,
+		TotalCount:     len(state.Products),
+		Current:        current,
+		ValidationErr:  state.ValidationErr,
+	}
+}
+
+func BuildResultsPageView(state game.ResultsState) ResultsPageView {
+	return ResultsPageView{
+		GameDate: humanDate(state.GameDate),
+		Panel:    BuildResultsPanelView(state),
+	}
+}
+
+func BuildResultsPanelView(state game.ResultsState) ResultsPanelView {
+	cards := make([]ResultsCardView, 0, len(state.Products))
+	for _, product := range state.Products {
+		base := playCardFromProduct(product, state.GuessByID)
+		guess := state.GuessByID[product.ID]
+		cards = append(cards, ResultsCardView{
+			PlayCardView: base,
+			ActualPrice:  guess.ActualPrice,
+			Difference:   guess.Difference,
+			IsExact:      guess.IsExact,
+		})
+	}
+
+	leaderboard := make([]LeaderboardRowView, 0, len(state.Leaderboard))
+	for _, entry := range state.Leaderboard {
+		leaderboard = append(leaderboard, LeaderboardRowView{
+			Rank:            entry.Rank,
+			TotalDifference: entry.TotalDifference,
+			ExactMatches:    entry.ExactMatches,
+			IsCurrent:       entry.IsCurrent,
+		})
+	}
+
+	return ResultsPanelView{
 		GameDate:        humanDate(state.GameDate),
-		Submitted:       state.Attempt.SubmittedAt != nil,
 		TotalDifference: state.Attempt.TotalDifference,
 		ExactMatches:    state.Attempt.ExactMatches,
-		ValidationErr:   state.ValidationErr,
+		Rank:            state.Rank,
+		TotalPlayers:    state.TotalPlayers,
 		Cards:           cards,
+		Leaderboard:     leaderboard,
 	}
-}
-
-func FormatISK(value int) string {
-	return iskPrinter.Sprintf("%d kr.", value)
-}
-
-func FormatDiff(value int) string {
-	if value == 0 {
-		return "Spot on"
-	}
-	return iskPrinter.Sprintf("%d kr. off", value)
-}
-
-func GuessFieldName(id uint) string {
-	return "guess_" + strconv.FormatUint(uint64(id), 10)
 }
 
 func BuildAdminView(date time.Time, existingProducts int, autoSyncEnabled bool) AdminView {
@@ -186,6 +211,21 @@ func BuildAdminViewFromInputs(date time.Time, products []AdminProductView, hasEx
 	}
 }
 
+func FormatISK(value int) string {
+	return iskPrinter.Sprintf("%d kr.", value)
+}
+
+func FormatDiff(value int) string {
+	if value == 0 {
+		return "Spot on"
+	}
+	return iskPrinter.Sprintf("%d kr. off", value)
+}
+
+func GuessFieldName(id uint) string {
+	return "guess_" + strconv.FormatUint(uint64(id), 10)
+}
+
 func humanDate(value time.Time) string {
 	return value.Format("2 January 2006")
 }
@@ -197,4 +237,47 @@ func firstNonEmpty(values ...string) string {
 		}
 	}
 	return ""
+}
+
+func playCardFromProduct(product models.DailyGameProduct, guesses map[uint]models.GameGuess) PlayCardView {
+	card := PlayCardView{
+		ID:                 product.ID,
+		Order:              product.DisplayOrder,
+		Name:               product.Name,
+		Brand:              product.Brand,
+		CategoryPath:       product.CategoryPath,
+		ImageURL:           firstNonEmpty(product.ImageURL, product.ThumbnailURL),
+		PriceInfo:          product.PriceInfo,
+		BaseComparisonUnit: product.BaseComparisonUnit,
+		ChargedByWeight:    product.ChargedByWeight,
+		OnSale:             product.OnSale,
+		DiscountPercent:    product.DiscountPercent,
+	}
+
+	if product.PricePerKilo != nil {
+		card.PricePerKilo = FormatISK(*product.PricePerKilo)
+	}
+
+	if guess, ok := guesses[product.ID]; ok {
+		card.GuessValue = strconv.Itoa(guess.GuessPrice)
+	}
+
+	return card
+}
+
+func currentPlayCard(products []models.DailyGameProduct, guesses map[uint]models.GameGuess) (PlayCardView, int) {
+	answered := 0
+	for _, product := range products {
+		if _, ok := guesses[product.ID]; ok {
+			answered++
+			continue
+		}
+		return playCardFromProduct(product, guesses), answered
+	}
+
+	if len(products) == 0 {
+		return PlayCardView{}, answered
+	}
+
+	return playCardFromProduct(products[len(products)-1], guesses), answered
 }

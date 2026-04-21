@@ -1,0 +1,16 @@
+package pages
+
+import (
+	vm "PriceGuesser/internal/viewmodel"
+	"PriceGuesser/templates/components"
+)
+
+templ Results(view vm.ResultsPageView) {
+	@components.Layout("Results") {
+		@components.Container() {
+			<h1>Results for { view.GameDate }</h1>
+			<p>Your attempt is finished. This page compares your score against other submitted attempts for the same day.</p>
+			@components.ResultsPanel(view.Panel)
+		}
+	}
+}

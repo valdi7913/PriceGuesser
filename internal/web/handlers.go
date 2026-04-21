@@ -41,6 +41,7 @@ func (h *Handlers) Router() http.Handler {
 	r.Get("/about", h.about)
 	r.Get("/play", h.play)
 	r.Post("/play/submit", h.submit)
+	r.Get("/results", h.results)
 	r.Get("/admin", h.admin)
 	r.Post("/admin", h.saveAdmin)
 	return r
@@ -81,6 +82,10 @@ func (h *Handlers) play(w http.ResponseWriter, r *http.Request) {
 
 	view := vm.BuildPlayPageView(state)
 	view.AutoSyncEnabled = h.gameService.AutoSyncEnabled()
+	if state.Attempt.SubmittedAt != nil {
+		http.Redirect(w, r, "/results", http.StatusSeeOther)
+		return
+	}
 	h.render(w, r, pages.Play(view))
 }
 
@@ -102,52 +107,67 @@ func (h *Handlers) submit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if state.Attempt.SubmittedAt != nil {
-		h.render(w, r, components.GamePanel(vm.BuildPlayPanelView(state)))
-		return
-	}
-
 	if err := r.ParseForm(); err != nil {
 		h.renderPartialValidation(w, r, state, "Could not read the submitted guesses.")
 		return
 	}
 
-	guesses := make(map[uint]int, len(state.Products))
-	for _, product := range state.Products {
-		field := vm.GuessFieldName(product.ID)
-		rawValue := strings.TrimSpace(r.FormValue(field))
-		if rawValue == "" {
-			h.renderPartialValidation(w, r, withGuessValue(state, product.ID, rawValue), "Enter a guess for every product.")
-			return
-		}
-
-		value, err := strconv.Atoi(rawValue)
-		if err != nil || value < 0 {
-			h.renderPartialValidation(w, r, withGuessValue(state, product.ID, rawValue), "Guesses must be whole króna amounts.")
-			return
-		}
-
-		guesses[product.ID] = value
-		state = withGuessValue(state, product.ID, rawValue)
-	}
-
-	submitted, err := h.gameService.SubmitGuesses(r.Context(), sessionID, guesses)
-	if err != nil {
-		if errors.Is(err, game.ErrAlreadySubmitted) {
-			current, currentErr := h.gameService.CurrentPlayState(r.Context(), sessionID)
-			if currentErr != nil {
-				h.renderError(w, r, currentErr)
-				return
-			}
-			h.render(w, r, components.GamePanel(vm.BuildPlayPanelView(current)))
-			return
-		}
-
-		h.renderPartialValidation(w, r, state, "The guesses could not be saved. Try again.")
+	productIDText := strings.TrimSpace(r.FormValue("product_id"))
+	productIDNumber, err := strconv.ParseUint(productIDText, 10, 64)
+	if err != nil || productIDNumber == 0 {
+		h.renderPartialValidation(w, r, state, "The submitted product was invalid.")
 		return
 	}
 
-	h.render(w, r, components.GamePanel(vm.BuildPlayPanelView(submitted)))
+	rawGuess := strings.TrimSpace(r.FormValue(vm.GuessFieldName(uint(productIDNumber))))
+	if rawGuess == "" {
+		h.renderPartialValidation(w, r, state, "Enter a guess before continuing.")
+		return
+	}
+
+	guessValue, err := strconv.Atoi(rawGuess)
+	if err != nil || guessValue < 0 {
+		h.renderPartialValidation(w, r, state, "Guesses must be whole króna amounts.")
+		return
+	}
+
+	_, completed, err := h.gameService.SaveGuess(r.Context(), sessionID, uint(productIDNumber), guessValue)
+	if err != nil {
+		if errors.Is(err, game.ErrAlreadySubmitted) {
+			http.Redirect(w, r, "/results", http.StatusSeeOther)
+			return
+		}
+
+		h.renderPartialValidation(w, r, withGuessValue(state, uint(productIDNumber), rawGuess), "The guess could not be saved. Try again.")
+		return
+	}
+
+	if completed {
+		http.Redirect(w, r, "/results", http.StatusSeeOther)
+		return
+	}
+
+	http.Redirect(w, r, "/play", http.StatusSeeOther)
+}
+
+func (h *Handlers) results(w http.ResponseWriter, r *http.Request) {
+	sessionID, err := h.ensureBrowserSession(w, r)
+	if err != nil {
+		h.renderError(w, r, err)
+		return
+	}
+
+	state, err := h.gameService.Results(r.Context(), sessionID)
+	if err != nil {
+		if errors.Is(err, game.ErrGameNotConfigured) || errors.Is(err, game.ErrResultsNotReady) {
+			http.Redirect(w, r, "/play", http.StatusSeeOther)
+			return
+		}
+		h.renderError(w, r, err)
+		return
+	}
+
+	h.render(w, r, pages.Results(vm.BuildResultsPageView(state)))
 }
 
 func (h *Handlers) admin(w http.ResponseWriter, r *http.Request) {
@@ -246,7 +266,9 @@ func (h *Handlers) render(w http.ResponseWriter, r *http.Request, component temp
 
 func (h *Handlers) renderPartialValidation(w http.ResponseWriter, r *http.Request, state game.PlayState, message string) {
 	state.ValidationErr = message
-	h.render(w, r, components.GamePanel(vm.BuildPlayPanelView(state)))
+	page := vm.BuildPlayPageView(state)
+	page.AutoSyncEnabled = h.gameService.AutoSyncEnabled()
+	h.render(w, r, pages.Play(page))
 }
 
 func (h *Handlers) renderError(w http.ResponseWriter, r *http.Request, err error) {
