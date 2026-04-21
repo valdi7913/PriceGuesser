@@ -1,9 +1,29 @@
 package pages
 
-import "PriceGuesser/templates/components"
+import (
+	vm "PriceGuesser/internal/viewmodel"
+	"PriceGuesser/templates/components"
+)
 
-templ Play() {
+templ Play(view vm.PlayPageView) {
 	@components.Layout("Play") {
-		<p>Game</p>
+		@components.Container() {
+			<section class="page-header">
+				<div>
+					<p class="eyebrow">Live game</p>
+					<h1>Price challenge for { view.GameDate }</h1>
+				</div>
+				if view.HasGame {
+					<p class="page-copy">Each browser gets one persistent session cookie. The game state, guesses, and scoring live in the database.</p>
+				} else {
+					<p class="page-copy">There is no daily game stored for this date yet.</p>
+				}
+			</section>
+			if view.HasGame {
+				@components.GamePanel(view.Panel)
+			} else {
+				@components.EmptyGamePanel(view)
+			}
+		}
 	}
 }

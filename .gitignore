@@ -1,5 +1,5 @@
 # Air
-tmp/
+/tmp/
 build-errors.log
 .air.toml          # optional, some teams commit this
 

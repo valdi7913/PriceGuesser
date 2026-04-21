@@ -3,11 +3,21 @@ package components
 templ Navbar() {
 	<nav class="navbar">
 		@Container() {
-			@HBox() {
-				<a class="nav-link" href="/">Home</a>
-				<a class="nav-link" href="/about">About</a>
-				<a class="nav-link" href="/play">Play</a>
-			}
+			<div class="nav-inner">
+				<a class="brand-mark" href="/">
+					<span class="brand-pill">PG</span>
+					<span class="brand-copy">
+						<strong>Price Guesser</strong>
+						<span>Krónan daily challenge</span>
+					</span>
+				</a>
+				<div class="nav-links">
+					<a class="nav-link" href="/">Home</a>
+					<a class="nav-link" href="/play">Play</a>
+					<a class="nav-link" href="/admin">Admin</a>
+					<a class="nav-link" href="/about">About</a>
+				</div>
+			</div>
 		}
 	</nav>
 }

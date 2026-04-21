@@ -1,0 +1,138 @@
+package components
+
+import (
+	"strconv"
+
+	vm "PriceGuesser/internal/viewmodel"
+)
+
+templ GamePanel(panel vm.PlayPanelView) {
+	<section id="game-panel" class="panel game-panel">
+		<div class="panel-heading">
+			<div>
+				<p class="eyebrow">Daily lineup</p>
+				<h2>Guess today&apos;s Krónan prices</h2>
+			</div>
+			if panel.Submitted {
+				<div class="score-block">
+					<span>Total difference</span>
+					<strong>{ vm.FormatISK(panel.TotalDifference) }</strong>
+				</div>
+			} else {
+				<p class="panel-copy">One submit per session. Closest combined total wins.</p>
+			}
+		</div>
+		if panel.ValidationErr != "" {
+			<div class="notice error">{ panel.ValidationErr }</div>
+		}
+		if panel.Submitted {
+			<div class="notice success">
+				<span>{ vm.FormatISK(panel.TotalDifference) }</span>
+				<span>{ panel.ExactMatches } exact matches</span>
+			</div>
+		}
+		<form
+			class="guess-form"
+			hx-post="/play/submit"
+			hx-target="#game-panel"
+			hx-swap="outerHTML"
+		>
+			<div class="card-grid">
+				for _, card := range panel.Cards {
+					<article class="product-card">
+						<div class="product-media">
+							if card.ImageURL != "" {
+								<img src={ card.ImageURL } alt={ card.Name }/>
+							} else {
+								<div class="image-fallback">{ card.Name[:1] }</div>
+							}
+							<div class="product-order">#{ card.Order }</div>
+							if card.OnSale {
+								<div class="sale-chip">-{ strconv.Itoa(card.DiscountPercent) }%</div>
+							}
+						</div>
+						<div class="product-copy">
+							<p class="eyebrow">{ card.CategoryPath }</p>
+							<h3>{ card.Name }</h3>
+							if card.Brand != "" {
+								<p class="muted">{ card.Brand }</p>
+							}
+							if card.PriceInfo != "" {
+								<p class="detail-line">{ card.PriceInfo }</p>
+							}
+							if card.ChargedByWeight && card.BaseComparisonUnit != "" {
+								<p class="detail-line">Sold by weight, based on { card.BaseComparisonUnit }</p>
+							}
+						</div>
+						if panel.Submitted {
+							<div class="result-block">
+								<div class="result-row">
+									<span>Your guess</span>
+									<strong>{ vm.FormatISK(mustAtoi(card.GuessValue)) }</strong>
+								</div>
+								<div class="result-row">
+									<span>Actual price</span>
+									<strong>{ vm.FormatISK(card.ActualPrice) }</strong>
+								</div>
+								<div class={ resultClass(card.IsExact) }>{ vm.FormatDiff(card.Difference) }</div>
+							</div>
+						} else {
+							<label class="guess-field" for={ vm.GuessFieldName(card.ID) }>
+								<span>Your guess in kr.</span>
+								<input
+									id={ vm.GuessFieldName(card.ID) }
+									name={ vm.GuessFieldName(card.ID) }
+									type="number"
+									min="0"
+									step="1"
+									placeholder="1499"
+									value={ card.GuessValue }/>
+							</label>
+						}
+					</article>
+				}
+			</div>
+			if !panel.Submitted {
+				<div class="form-footer">
+					<p>Prices are checked against the daily imported snapshot for { panel.GameDate }.</p>
+					<button class="primary-button" type="submit">Lock in my guesses</button>
+				</div>
+			}
+		</form>
+	</section>
+}
+
+templ EmptyGamePanel(view vm.PlayPageView) {
+	<section id="game-panel" class="panel empty-state">
+		<p class="eyebrow">No daily game yet</p>
+		<h2>Nothing is configured for { view.GameDate }</h2>
+		if view.AutoSyncEnabled {
+			<p>Auto-sync is enabled, but today&apos;s game has not been generated yet. Try again in a moment.</p>
+		} else {
+			<p>Krónan API sync is disabled because no API token is configured. Use the admin page to create three manual products for testing.</p>
+		}
+		<div class="hero-actions">
+			<a class="primary-button" href="/admin">Open admin</a>
+			<a class="secondary-button" href="/">Back home</a>
+		</div>
+	</section>
+}
+
+func resultClass(exact bool) string {
+	if exact {
+		return "result-badge exact"
+	}
+	return "result-badge"
+}
+
+func mustAtoi(value string) int {
+	if value == "" {
+		return 0
+	}
+
+	number, err := strconv.Atoi(value)
+	if err != nil {
+		return 0
+	}
+	return number
+}

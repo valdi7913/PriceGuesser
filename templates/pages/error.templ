@@ -1,0 +1,16 @@
+package pages
+
+import "PriceGuesser/templates/components"
+
+templ Error(message string) {
+	@components.Layout("Error") {
+		@components.Container() {
+			<section class="panel error-panel">
+				<p class="eyebrow">Application error</p>
+				<h1>The game is unavailable right now</h1>
+				<p>{ message }</p>
+				<a class="primary-button" href="/">Back home</a>
+			</section>
+		}
+	}
+}

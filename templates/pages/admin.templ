@@ -1,0 +1,84 @@
+package pages
+
+import (
+	"strconv"
+
+	vm "PriceGuesser/internal/viewmodel"
+	"PriceGuesser/templates/components"
+)
+
+templ Admin(view vm.AdminView) {
+	@components.Layout("Admin") {
+		@components.Container() {
+			<section class="page-header">
+				<div>
+					<p class="eyebrow">Admin</p>
+					<h1>Manual daily game editor</h1>
+				</div>
+				if view.AutoSyncEnabled {
+					<p class="page-copy">API sync is enabled. Saving here will replace the selected day&apos;s products and reset any guesses already stored for that date.</p>
+				} else {
+					<p class="page-copy">API sync is disabled right now. Use this page to create manual products for local testing.</p>
+				}
+			</section>
+			<section class="panel admin-panel">
+				if view.ErrorMessage != "" {
+					<div class="notice error">{ view.ErrorMessage }</div>
+				}
+				if view.SaveMessage != "" {
+					<div class="notice success">{ view.SaveMessage }</div>
+				}
+				<form class="admin-form" method="post" action="/admin">
+					<label class="admin-date-field" for="game_date">
+						<span>Game date</span>
+						<input id="game_date" name="game_date" type="date" value={ view.TargetDate }/>
+					</label>
+					if view.HasExistingGame {
+						<p class="admin-note">A game already exists for this date. Saving will replace it and clear previous attempts.</p>
+					}
+					<div class="admin-grid">
+						for _, product := range view.Products {
+							<section class="admin-card">
+								<div class="admin-card-header">
+									<p class="eyebrow">Product { strconv.Itoa(product.Index) }</p>
+								</div>
+								<label>
+									<span>Name</span>
+									<input name={ adminFieldName("name", product.Index) } type="text" value={ product.Name } placeholder="Coke Zero 2L"/>
+								</label>
+								<label>
+									<span>Brand</span>
+									<input name={ adminFieldName("brand", product.Index) } type="text" value={ product.Brand } placeholder="Coca-Cola"/>
+								</label>
+								<label>
+									<span>Category path</span>
+									<input name={ adminFieldName("category", product.Index) } type="text" value={ product.CategoryPath } placeholder="Drykkir / Gos"/>
+								</label>
+								<label>
+									<span>Image URL</span>
+									<input name={ adminFieldName("image_url", product.Index) } type="url" value={ product.ImageURL } placeholder="https://..."/>
+								</label>
+								<label>
+									<span>Price info</span>
+									<input name={ adminFieldName("price_info", product.Index) } type="text" value={ product.PriceInfo } placeholder="2 l"/>
+								</label>
+								<label>
+									<span>Price in kr.</span>
+									<input name={ adminFieldName("price", product.Index) } type="number" min="0" step="1" value={ product.Price } placeholder="499"/>
+								</label>
+							</section>
+						}
+					</div>
+					<div class="form-footer">
+						<p>The saved products become that day&apos;s official game snapshot.</p>
+						<button class="primary-button" type="submit">Save daily game</button>
+					</div>
+				</form>
+			</section>
+		}
+	}
+}
+
+func adminFieldName(field string, index int) string {
+	return field + "_" + strconv.Itoa(index)
+}
